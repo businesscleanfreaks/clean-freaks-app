@@ -5,7 +5,9 @@ import {
   buildObligations,
   coveredAddOnIds,
   coveredJobIds,
+  flatMonthPay,
   jobKey,
+  jobPay,
   obligationKeysForJobs,
   lineBelongsToObligation,
   obligationLines,
@@ -350,3 +352,38 @@ describe("reversing an add-on", () => {
     })).toBe(false)
   })
 })
+
+describe("what the payment records matches what Payables shows", () => {
+  it("records a cancelled clean at its fee, never the clean's rate (audit #5)", () => {
+    const [o] = buildObligations([job({ id: "c", subcontractorPayType: "PER_CLEAN", subcontractorRate: 150, status: "CANCELLED", cancellationFee: 20 })])
+    expect(o.amount).toBe(20)
+    expect(jobPay({ subcontractorRate: 150, addOnTotal: 0, status: "CANCELLED", cancellationFee: null })).toBe(0)
+  })
+
+  it("pays a split schedule's month once, under one key (audit #6)", () => {
+    const obligations = buildObligations([
+      job({ id: "a", scheduleId: "old", payGroupId: "old", date: "2026-09-10T12:00:00.000Z" }),
+      job({ id: "b", scheduleId: "new", payGroupId: "old", date: "2026-09-24T12:00:00.000Z" }),
+    ])
+    expect(obligations).toHaveLength(1)
+    expect(obligations[0]).toMatchObject({ key: scheduleMonthKey("old", "2026-09"), amount: 1000, scheduleId: "old" })
+  })
+
+  it("takes the month from the cleans' own rates, splitting a mid-month change", () => {
+    expect(flatMonthPay([{ subcontractorRate: 3000, status: "COMPLETED" }, { subcontractorRate: 3000, status: "COMPLETED" }])).toBe(3000)
+    expect(flatMonthPay([{ subcontractorRate: 300, status: "COMPLETED" }, { subcontractorRate: 400, status: "COMPLETED" }])).toBe(350)
+    expect(flatMonthPay([{ subcontractorRate: 300, status: "CANCELLED" }])).toBe(0)
+  })
+
+  it("puts the month on the first clean that happened, and the fee on a cancelled one", () => {
+    const [o] = buildObligations([
+      job({ id: "x", status: "CANCELLED", cancellationFee: 25, date: "2026-09-03T12:00:00.000Z" }),
+      job({ id: "y", date: "2026-09-10T12:00:00.000Z" }),
+    ])
+    expect(o.lines).toEqual([
+      { jobId: "x", addOnServiceId: null, amount: 25 },
+      { jobId: "y", addOnServiceId: null, amount: 1000 },
+    ])
+  })
+})
+

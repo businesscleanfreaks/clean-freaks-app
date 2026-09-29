@@ -52,6 +52,10 @@ export async function POST(request: Request) {
       )
     }
 
+    // The clean's DRAFT invoice, if it has one. The add-on goes onto it.
+    let draftInvoiceId: string | null = null
+    let jobDate: Date | null = null
+
     // If jobId is provided, check for paid invoice restriction
     if (jobId) {
       const job = await prisma.job.findUnique({
@@ -79,9 +83,18 @@ export async function POST(request: Request) {
           { status: 400 }
         )
       }
+      draftInvoiceId = job.invoiceLineItems.find((li) => li.invoice.status === 'DRAFT')?.invoiceId ?? null
+      jobDate = job.date
     }
 
-    const addOnService = await prisma.addOnService.create({
+    // An add-on on a clean that is already on an unsent invoice is added to
+    // that invoice (Josh's rule 15: an unsent invoice is updated). It used to
+    // be left off: the draft did not change, the clean was already billed so no
+    // candidate offered the add-on, and the cleaner was paid for work the
+    // client was never charged for (audit #3). One transaction, so the add-on
+    // and its line exist together or not at all.
+    const addOnService = await prisma.$transaction(async (tx) => {
+      const created = await tx.addOnService.create({
       data: {
         jobId: jobId || null,
         scheduleId: scheduleId || null,
@@ -115,6 +128,25 @@ export async function POST(request: Request) {
           },
         },
       },
+    })
+      if (draftInvoiceId && !isRecurring) {
+        await tx.invoiceLineItem.create({
+          data: {
+            invoiceId: draftInvoiceId,
+            jobId: jobId ?? null,
+            addOnServiceId: created.id,
+            description,
+            amount: clientRate,
+            serviceDate: jobDate ?? new Date(),
+          },
+        })
+        const lines = await tx.invoiceLineItem.findMany({ where: { invoiceId: draftInvoiceId }, select: { amount: true } })
+        await tx.invoice.update({
+          where: { id: draftInvoiceId },
+          data: { totalAmount: lines.reduce((sum, line) => sum + line.amount, 0) },
+        })
+      }
+      return created
     })
 
     // Revalidate related pages

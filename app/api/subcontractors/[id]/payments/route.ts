@@ -22,6 +22,7 @@ import {
   obligationsTotal,
   type PayableJob,
 } from '@/lib/payment-obligations'
+import { flatPayGroups } from '@/lib/pay-groups'
 
 export async function POST(
   request: Request,
@@ -194,6 +195,8 @@ export async function POST(
     // month however many cleans happened; per-clean and one-off work owes per
     // visit. The grouping and the money live in lib/payment-obligations.ts ·
     // this route only shapes Prisma rows for it and writes the answer down.
+    // A split flat-paid schedule is one month of pay (lib/pay-groups.ts).
+    const payGroupOf = await flatPayGroups(jobs.map(job => job.locationId))
     const payableJobs: PayableJob[] = jobs.map(job => ({
       id: job.id,
       date: job.date,
@@ -204,6 +207,9 @@ export async function POST(
       addOnTotal: job.addOnServices
         .filter(creditsThisCleaner)
         .reduce((sum, addOn) => sum + addOn.subcontractorRate, 0),
+      payGroupId: (job.scheduleId && payGroupOf.get(job.scheduleId)) || null,
+      status: job.status,
+      cancellationFee: job.cancellationFee,
     }))
 
     // Add-ons this cleaner performed on someone else's schedule settle on their
@@ -410,10 +416,12 @@ export async function DELETE(
         id: true,
         date: true,
         scheduleId: true,
+        locationId: true,
         subcontractorRate: true,
         schedule: { select: { subcontractorPayType: true } },
       },
     })
+    const undoPayGroupOf = await flatPayGroups(jobs.map(job => job.locationId))
 
     const addOns = requestedAddOnIds.length > 0
       ? await prisma.addOnService.findMany({
@@ -448,6 +456,7 @@ export async function DELETE(
           subcontractorRate: job.subcontractorRate,
           subcontractorPayType: job.schedule?.subcontractorPayType ?? null,
           addOnTotal: 0,
+          payGroupId: (job.scheduleId && undoPayGroupOf.get(job.scheduleId)) || null,
         }))
       ),
       ...obligationKeysForAddOns(validAddOnIds),

@@ -260,12 +260,10 @@ export async function POST(
         })
       : null
 
-    if (oldScheduleEndDate < today && existingSchedule.isActive) {
-      await prisma.schedule.update({
-        where: { id: existingSchedule.id },
-        data: { isActive: false },
-      })
-    }
+    // The old interval stays active with its end date. Switching it off when
+    // the change started today hid it from invoicing, which then billed the
+    // new interval as a separate service · the month twice (audit #9). Its end
+    // date already stops it generating anything further.
 
     revalidateSchedulePages(existingSchedule.location.client.id)
     await triggerSystemRefresh()

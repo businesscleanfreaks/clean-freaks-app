@@ -13,6 +13,7 @@
  */
 
 import { cleanerOwedForCancellation } from "./cancellation-fee"
+import { flatMonthPay } from "./payment-obligations"
 
 /** How an account bills us for a month's work. */
 export type InvoiceUnit = "PER_ACCOUNT" | "PER_CLEAN"
@@ -223,7 +224,13 @@ export interface OwedItem {
 export function accountOwed(
   items: OwedItem[],
   payType: "FLAT_RATE" | "PER_CLEAN",
-  monthlyRate: number,
+  /**
+   * The month's flat pay. Leave it out and it is worked out from the cleans
+   * themselves, each at the rate it was done at (lib/payment-obligations.ts
+   * flatMonthPay) · what Payables shows and the payment records. Passing the
+   * schedule's current rate is what made this page disagree with them.
+   */
+  monthlyRate?: number,
 ): number {
   const unpaid = items.filter(i => !i.paid)
   const fees = unpaid
@@ -237,8 +244,14 @@ export function accountOwed(
   if (payType === "FLAT_RATE") {
     // Earned by cleans that actually happened; a month of pure cancellations
     // owes the fees and nothing more.
-    const hasRealClean = unpaid.some(i => !i.cancelled && i.scheduleId)
-    return (hasRealClean ? monthlyRate : 0) + addOns + fees
+    const happened = items.filter(i => !i.cancelled && i.scheduleId)
+    // A flat month is only ever paid as a whole month, so a paid clean in it
+    // means the month is paid. Cleans after that payment do not owe it again:
+    // they used to bring the whole month back (audit #7).
+    const settled = happened.some(i => i.paid)
+    const hasRealClean = !settled && unpaid.some(i => !i.cancelled && i.scheduleId)
+    const month = monthlyRate ?? flatMonthPay(happened.map(i => ({ subcontractorRate: i.rate, status: "COMPLETED" })))
+    return (hasRealClean ? month : 0) + addOns + fees
   }
 
   return (
@@ -260,7 +273,7 @@ export function accountOwed(
 export function accountOwedOverMonths(
   items: OwedItem[],
   payType: "FLAT_RATE" | "PER_CLEAN",
-  monthlyRate: number,
+  monthlyRate?: number,
 ): number {
   const byMonth = new Map<string, OwedItem[]>()
   for (const item of items) {

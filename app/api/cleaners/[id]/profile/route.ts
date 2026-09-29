@@ -165,7 +165,6 @@ export async function GET(
             ),
           })),
           flat ? 'FLAT_RATE' : 'PER_CLEAN',
-          flat ? first.schedule?.defaultSubcontractorRate ?? first.subcontractorRate : 0,
         ),
         visits: list.map(j => ({
           id: j.id,

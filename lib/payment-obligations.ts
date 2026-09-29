@@ -26,6 +26,8 @@
  * Pure: no Prisma, no clock.
  */
 
+import { cleanerOwedForCancellation } from "./cancellation-fee"
+
 /** A job as the payment route reads it. */
 export interface PayableJob {
   id: string
@@ -36,6 +38,38 @@ export interface PayableJob {
   subcontractorPayType: string | null
   /** Add-ons on this job that this cleaner should be credited for. */
   addOnTotal: number
+  /**
+   * The flat service this clean belongs to (lib/flat-rate-groups.ts), when a
+   * pause or a change made going forward split its schedule. The halves are
+   * one month of pay, not two (audit #6). Defaults to the schedule.
+   */
+  payGroupId?: string | null
+  /** COMPLETED | SCHEDULED | CANCELLED. */
+  status?: string | null
+  cancellationFee?: number | null
+}
+
+/**
+ * What a flat month pays: each clean in it at its own rate, over the month's
+ * cleans. With one rate all month that is simply the rate. When the rate
+ * changed partway through, each clean counts at the rate it was done at ·
+ * Josh's rule 13, the new rate from its effective date. Payables and the
+ * payment both use this, so what is shown is what is recorded (audit #8).
+ */
+export function flatMonthPay(jobs: readonly Pick<PayableJob, "subcontractorRate" | "status">[]): number {
+  const done = jobs.filter(job => job.status !== "CANCELLED")
+  if (done.length === 0) return 0
+  return round(done.reduce((sum, job) => sum + (job.subcontractorRate || 0), 0) / done.length)
+}
+
+/**
+ * What a clean pays the cleaner on its own. A cancelled clean pays its
+ * cancellation fee and nothing more · it was recorded at the full rate while
+ * Payables showed the fee (audit #5).
+ */
+export function jobPay(job: Pick<PayableJob, "subcontractorRate" | "addOnTotal" | "status" | "cancellationFee">): number {
+  if (job.status === "CANCELLED") return round(cleanerOwedForCancellation(job.cancellationFee))
+  return round((job.subcontractorRate || 0) + job.addOnTotal)
 }
 
 /**
@@ -128,30 +162,36 @@ export function buildObligations(jobs: readonly PayableJob[]): PaymentObligation
       perJob.push(job)
       continue
     }
-    const key = scheduleMonthKey(job.scheduleId as string, periodOf(job.date))
+    const key = scheduleMonthKey(job.payGroupId ?? (job.scheduleId as string), periodOf(job.date))
     byScheduleMonth.set(key, [...(byScheduleMonth.get(key) ?? []), job])
   }
 
   const obligations: PaymentObligation[] = []
 
   for (const [key, group] of byScheduleMonth) {
-    const first = group[0]
-    // The monthly rate once, however many cleans are selected · it rides on the
-    // first clean. Add-ons are extra work and are paid on top, per clean.
-    const lines = group.map((job, index) => ({
+    const ordered = [...group].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+    const first = ordered[0]
+    // The month once, however many cleans are selected · it rides on the first
+    // clean that happened. Add-ons are extra work and are paid on top, per
+    // clean; a cancelled clean in the month pays its fee.
+    const month = flatMonthPay(ordered)
+    const carrier = ordered.find(job => job.status !== "CANCELLED")
+    const lines = ordered.map(job => ({
       jobId: job.id,
       addOnServiceId: null,
-      amount: round((index === 0 ? first.subcontractorRate : 0) + job.addOnTotal),
+      amount: job.status === "CANCELLED"
+        ? jobPay(job)
+        : round((job === carrier ? month : 0) + job.addOnTotal),
     }))
     obligations.push({
       key,
       kind: "SCHEDULE_MONTH",
       amount: totalOf(lines),
-      jobIds: group.map(j => j.id),
+      jobIds: ordered.map(j => j.id),
       addOnServiceIds: [],
       lines,
       period: periodOf(first.date),
-      scheduleId: first.scheduleId,
+      scheduleId: first.payGroupId ?? first.scheduleId,
     })
   }
 
@@ -159,7 +199,7 @@ export function buildObligations(jobs: readonly PayableJob[]): PaymentObligation
     const lines = [{
       jobId: job.id,
       addOnServiceId: null,
-      amount: round(job.subcontractorRate + job.addOnTotal),
+      amount: jobPay(job),
     }]
     obligations.push({
       key: jobKey(job.id),

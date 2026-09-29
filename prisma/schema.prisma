@@ -469,6 +469,8 @@ model Invoice {
   paymentMatches PaymentMatch[]
   reminders      InvoiceReminder[]
 
+  coverage InvoiceCoverage[]
+
   @@index([dateCreated])
   @@index([status])
   @@index([clientId])
@@ -1253,4 +1255,26 @@ model InvoiceReminder {
 
   @@index([invoiceId])
   @@map("invoice_reminders")
+}
+
+/// Which monthly charges an invoice bills: a flat-rate service's month, or a
+/// schedule's recurring add-ons for a month. Neither has a clean of its own to
+/// tie it to the invoice, so without this a billed month looked unbilled and
+/// was offered again (audit #1). See lib/invoice-coverage.ts.
+model InvoiceCoverage {
+  id         String   @id @default(uuid())
+  invoiceId  String
+  /// The billing group (first interval of a flat service) or the schedule.
+  scheduleId String
+  /// "YYYY-MM"
+  month      String
+  /// FLAT_MONTH | RECURRING_ADD_ONS
+  kind       String
+  createdAt  DateTime @default(now())
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@unique([invoiceId, scheduleId, month, kind])
+  @@index([scheduleId, month])
+  @@map("invoice_coverage")
 }

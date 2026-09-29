@@ -9,7 +9,8 @@ function job(over: Record<string, any> = {}) {
     scheduleId: 's1',
     subcontractorId: 'CL1',
     subcontractorPaid: false,
-    subcontractorRate: 999,
+    // A flat-paid clean carries the monthly rate it was done at.
+    subcontractorRate: 300,
     location: { id: 'L1', name: 'Office', client: { id: 'C1', name: 'Acme', cleanerPayType: 'FLAT_RATE' } },
     schedule: { subcontractorPayType: 'FLAT_RATE', defaultSubcontractorRate: 300 },
     addOnServices: [] as any[],
@@ -22,7 +23,39 @@ describe('cleaner payout — FLAT_RATE', () => {
     const jobs = [job({ id: 'a' }), job({ id: 'b' }), job({ id: 'c' })]
     const { totalOwed, groups } = buildSubcontractorPayLedger(jobs)
     expect(groups.length).toBe(1)
-    expect(totalOwed).toBe(300) // once — not 3x, not the per-job 999
+    expect(totalOwed).toBe(300) // once — not 3x
+  })
+
+  it("pays what the cleans were done at, not the schedule's current rate", () => {
+    // The schedule was moved to $340 without touching these cleans. Payables
+    // used to show $340 while the payment recorded $300 (audit #8).
+    const jobs = [job({ id: 'a', schedule: { subcontractorPayType: 'FLAT_RATE', defaultSubcontractorRate: 340 } })]
+    expect(buildSubcontractorPayLedger(jobs).totalOwed).toBe(300)
+  })
+
+  it('splits a month whose rate changed partway through, clean by clean', () => {
+    // Josh's rule 13: the new rate from its effective date. Two cleans at
+    // $300, two at $400 = $350 for the month.
+    const jobs = [
+      job({ id: 'a', subcontractorRate: 300 }), job({ id: 'b', subcontractorRate: 300 }),
+      job({ id: 'c', subcontractorRate: 400, scheduleId: 's2', payGroupId: 's1' }),
+      job({ id: 'd', subcontractorRate: 400, scheduleId: 's2', payGroupId: 's1' }),
+    ]
+    const { totalOwed, groups } = buildSubcontractorPayLedger(jobs)
+    expect(groups).toHaveLength(1)
+    expect(totalOwed).toBe(350)
+  })
+
+  it("owes a split schedule's month once, not once per half", () => {
+    // A pause or a change made going forward split the schedule (audit #6).
+    const jobs = [job({ id: 'a' }), job({ id: 'b', scheduleId: 's2', payGroupId: 's1' })]
+    expect(buildSubcontractorPayLedger(jobs).totalOwed).toBe(300)
+  })
+
+  it('owes nothing more for a month already paid, whatever happened after', () => {
+    // Paid on the 12th; the 17th and 24th happened since (audit #7).
+    const jobs = [job({ id: 'c' }), job({ id: 'd' })]
+    expect(buildSubcontractorPayLedger(jobs, { settledMonths: new Set(['s1:2026-05']) }).totalOwed).toBe(0)
   })
 
   it('owes nothing once every clean in the month is paid', () => {

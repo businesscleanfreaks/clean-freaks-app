@@ -248,9 +248,17 @@ describe("accountOwed", () => {
     expect(accountOwed(items, "FLAT_RATE", 1000)).toBe(0)
   })
 
-  it("still owes the full flat rate while any clean is unpaid", () => {
+  it("owes nothing more for a flat month already paid, even for cleans after the payment", () => {
+    // Paid on the 12th covering a; b happened on the 17th. The month is paid
+    // once (audit #7) · this used to owe the whole month again.
     const items = [clean("a", { paid: true }), clean("b")]
-    expect(accountOwed(items, "FLAT_RATE", 1000)).toBe(1000)
+    expect(accountOwed(items, "FLAT_RATE", 1000)).toBe(0)
+  })
+
+  it("works the flat month out from the cleans' own rates when none is given", () => {
+    // Josh's rule 13: a rate change counts from its effective date.
+    const items = [clean("a", { rate: 1000 }), clean("b", { rate: 1000 }), clean("c", { rate: 1200 }), clean("d", { rate: 1200 })]
+    expect(accountOwed(items, "FLAT_RATE")).toBe(1100)
   })
 
   it("adds gas fees on top of the flat rate", () => {

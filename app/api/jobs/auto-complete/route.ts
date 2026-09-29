@@ -21,6 +21,9 @@ export async function POST(request: Request) {
           lt: today,
         },
         status: 'SCHEDULED',
+        // Not a stopped schedule's cleans: those are not work that happened
+        // (audit #12). One-offs have no schedule and still complete.
+        OR: [{ scheduleId: null }, { schedule: { isActive: true } }],
       },
       data: {
         status: 'COMPLETED',

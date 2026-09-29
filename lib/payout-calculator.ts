@@ -1,5 +1,6 @@
 import { format } from "date-fns"
 import { cleanerOwedForCancellation } from "./cancellation-fee"
+import { flatMonthPay } from "./payment-obligations"
 
 /** Add-on shape this ledger reads (a subset of AddOnService). */
 export interface PayLedgerAddOn {
@@ -39,6 +40,29 @@ export interface PayLedgerJob {
     defaultSubcontractorRate?: number | null
   } | null
   addOnServices?: PayLedgerAddOn[]
+  /**
+   * The flat service this clean belongs to when a pause or a change made going
+   * forward split its schedule (lib/flat-rate-groups.ts): the halves are one
+   * month of pay. Defaults to the schedule.
+   */
+  payGroupId?: string | null
+}
+
+export interface PayLedgerOptions {
+  /**
+   * Flat months already paid, as "<pay group>:<yyyy-MM>". A month paid early
+   * is settled: cleans that happen after the payment do not owe it again
+   * (audit #7). It used to come back in full the moment a later clean passed.
+   */
+  settledMonths?: ReadonlySet<string>
+}
+
+/** The ledger's key for a clean: its pay group and month, or the clean itself. */
+export function payLedgerKey(job: Pick<PayLedgerJob, "id" | "date" | "scheduleId" | "payGroupId"> & { location: { id: string; client: { id: string } } }): string {
+  const monthKey = format(new Date(job.date), 'yyyy-MM')
+  return job.scheduleId
+    ? `${job.location.client.id}:${job.payGroupId ?? job.scheduleId}:${monthKey}`
+    : `${job.location.client.id}:${job.location.id}:one-off:${job.id}`
 }
 
 export interface PayLedgerGroup {
@@ -92,17 +116,13 @@ function owedForJob(job: PayLedgerJob): number {
  * (unpaid only). The UI header and group rows should both display `owedAmount`
  * so the numbers always sum correctly.
  */
-export function buildSubcontractorPayLedger(jobs: PayLedgerJob[]): PayLedgerResult {
+export function buildSubcontractorPayLedger(jobs: PayLedgerJob[], options: PayLedgerOptions = {}): PayLedgerResult {
   const jobsByClient = new Map<string, PayLedgerJob[]>()
 
-  // Group jobs safely by scheduleId/month or one-off
+  // Group jobs by pay group and month, or one-off
   jobs.forEach(job => {
     if (!job.location?.client) return
-    const clientId = job.location.client.id
-    const monthKey = format(new Date(job.date), 'yyyy-MM')
-    const key = job.scheduleId
-      ? `${clientId}:${job.scheduleId}:${monthKey}`
-      : `${clientId}:${job.location.id}:one-off:${job.id}`
+    const key = payLedgerKey(job)
 
     if (!jobsByClient.has(key)) jobsByClient.set(key, [])
     jobsByClient.get(key)!.push(job)
@@ -133,18 +153,19 @@ export function buildSubcontractorPayLedger(jobs: PayLedgerJob[]): PayLedgerResu
     const unpaidCount = groupJobs.filter((j) => !j.subcontractorPaid).length
 
     if (payType === 'FLAT_RATE' && isRecurring) {
-      // Historical Accuracy Rule:
-      // If there are paid jobs in this group, use the job's snapshot rate to avoid rewriting history.
-      // Otherwise, prefer the current schedule's rate to automatically repair bad snapshots.
-      const groupHasPaidJobs = paidCount > 0
-      const monthlyRate = groupHasPaidJobs 
-        ? firstJob.subcontractorRate 
-        : (schedule?.defaultSubcontractorRate ?? firstJob.subcontractorRate)
+      // The month's pay from its cleans, each at the rate it was done at · the
+      // same number the payment records (lib/payment-obligations.ts). This
+      // used to prefer the schedule's CURRENT rate, so after a rate change
+      // Payables showed one amount and the payment recorded another (audit #8).
+      const monthlyRate = flatMonthPay(groupJobs)
+      const monthKey = format(new Date(firstJob.date), 'yyyy-MM')
+      const settled = options.settledMonths?.has(`${firstJob.payGroupId ?? firstJob.scheduleId}:${monthKey}`) ?? false
 
       // For flat rate: owed = monthlyRate if ANY jobs are unpaid, else 0
       // The monthly rate is earned by cleans that actually happened, so a month
-      // holding nothing but cancellations owes the gas fees and no more.
-      const hasUnpaidClean = groupJobs.some((j) => !j.subcontractorPaid && j.status !== 'CANCELLED')
+      // holding nothing but cancellations owes the gas fees and no more. A month
+      // already paid owes nothing more, whatever happened after the payment.
+      const hasUnpaidClean = !settled && groupJobs.some((j) => !j.subcontractorPaid && j.status !== 'CANCELLED')
       let groupOwed = 0
       if (hasUnpaidClean) {
         groupOwed += monthlyRate

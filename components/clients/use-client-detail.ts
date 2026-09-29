@@ -447,6 +447,18 @@ export function useClientDetail({ client: initialClient, onDataChange }: UseClie
   }
 
   const handleToggleSchedulePause = async (scheduleId: string, currentlyActive: boolean) => {
+    // Stopping removes the schedule's future cleans (past ones stay), so it
+    // asks first. It is not a break: a break comes back on its own.
+    if (currentlyActive) {
+      const confirmed = await confirm({
+        title: "Stop this schedule?",
+        description: "Its future cleans come off the calendar. Past cleans, invoices and pay stay as they are. For a break with a return date, use Add a Break instead.",
+        confirmText: "Stop schedule",
+        cancelText: "Keep it",
+        variant: "destructive",
+      })
+      if (!confirmed) return
+    }
     setTogglingScheduleId(scheduleId)
     try {
       const response = await fetch(`/api/schedules/${scheduleId}`, {
@@ -458,7 +470,7 @@ export function useClientDetail({ client: initialClient, onDataChange }: UseClie
         await showApiError(response, 'Failed to update schedule')
         return
       }
-      showSuccess(currentlyActive ? 'Schedule paused' : 'Schedule resumed')
+      showSuccess(currentlyActive ? 'Schedule stopped · its future cleans were removed' : 'Schedule restarted')
       await refreshClientSnapshot()
     } catch {
       showError('Failed to update schedule. Please try again.')

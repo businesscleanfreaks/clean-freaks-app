@@ -5,9 +5,11 @@ import { requireAuth } from "@/lib/auth"
 import { getBillingStartDate } from "@/lib/billing-settings"
 import { getEffectiveCadence, isJobPayable, getPayableStatusText } from "@/lib/payment-cadence"
 import type { CadenceSubcontractorInfo, CadenceScheduleInfo, CadenceJobInfo } from "@/lib/payment-cadence"
-import { buildSubcontractorPayLedger } from "@/lib/payout-calculator"
+import { buildSubcontractorPayLedger, payLedgerKey } from "@/lib/payout-calculator"
 import { applyLargePayoutHold } from "@/lib/payout-threshold"
 import { ensureOperationalDataForDateRange } from "@/lib/operational-reconciliation"
+import { flatPayGroups, settledFlatMonths } from '@/lib/pay-groups'
+import { cleanerOwedForCancellation } from '@/lib/cancellation-fee'
 
 export const dynamic = 'force-dynamic'
 
@@ -97,12 +99,7 @@ function initialsOf(name: string): string {
 
 // Mirror buildSubcontractorPayLedger's grouping key so we can match a ledger
 // group back to its source jobs.
-function ledgerKey(job: { date: Date; scheduleId: string | null; location: { id: string; client: { id: string } }; id: string }): string {
-  const monthKey = format(new Date(job.date), 'yyyy-MM')
-  return job.scheduleId
-    ? `${job.location.client.id}:${job.scheduleId}:${monthKey}`
-    : `${job.location.client.id}:${job.location.id}:one-off:${job.id}`
-}
+const ledgerKey = payLedgerKey
 
 /**
  * GET /api/payables/data
@@ -146,7 +143,7 @@ export async function GET(request: Request) {
     })
     const subIds = subcontractors.map((s) => s.id)
 
-    const unpaidJobs = await prisma.job.findMany({
+    const loadedUnpaidJobs = await prisma.job.findMany({
       where: {
         subcontractorId: { in: subIds },
         subcontractorPaid: false,
@@ -167,6 +164,15 @@ export async function GET(request: Request) {
       },
       orderBy: { date: 'asc' },
     })
+
+    // A split flat-paid schedule is one month of pay, and a month already paid
+    // stays paid (lib/pay-groups.ts).
+    const payGroupOf = await flatPayGroups(loadedUnpaidJobs.map((j) => j.locationId))
+    const unpaidJobs = loadedUnpaidJobs.map((j) => ({
+      ...j,
+      payGroupId: (j.scheduleId && payGroupOf.get(j.scheduleId)) || null,
+    }))
+    const settledMonths = await settledFlatMonths([...new Set(payGroupOf.values())])
 
     const jobsBySub = new Map<string, typeof unpaidJobs>()
     unpaidJobs.forEach((j) => {
@@ -195,8 +201,8 @@ export async function GET(request: Request) {
           isJobPayable(j as unknown as CadenceJobInfo, cadenceSub, scheduleFor(j.scheduleId))
 
         const payableJobs = allJobs.filter(payableOf)
-        const ledgerAll = buildSubcontractorPayLedger(allJobs)
-        const ledgerSafe = buildSubcontractorPayLedger(payableJobs)
+        const ledgerAll = buildSubcontractorPayLedger(allJobs, { settledMonths })
+        const ledgerSafe = buildSubcontractorPayLedger(payableJobs, { settledMonths })
         const safeByKey = new Map(ledgerSafe.groups.map((g) => [g.clientId, g.owedAmount]))
 
         const accounts: PayableAccount[] = ledgerAll.groups
@@ -262,7 +268,11 @@ export async function GET(request: Request) {
               allItemIds: groupJobs.map((j) => j.id),
               cleans: groupJobs.map((j) => ({
                 date: j.date.toISOString(),
-                amount: (j.subcontractorRate || 0) + (j.addOnServices?.reduce((s, a) => s + ((!a.vendorId && (!a.subcontractorId || a.subcontractorId === sub.id)) ? (a.subcontractorRate || 0) : 0), 0) || 0),
+                // A cancelled clean is worth its fee here too, as in the total
+                // above; the row listed it at the full rate (audit #5).
+                amount: j.status === 'CANCELLED'
+                  ? cleanerOwedForCancellation(j.cancellationFee)
+                  : (j.subcontractorRate || 0) + (j.addOnServices?.reduce((s, a) => s + ((!a.vendorId && (!a.subcontractorId || a.subcontractorId === sub.id)) ? (a.subcontractorRate || 0) : 0), 0) || 0),
               })),
               propertyType: groupJobs[0]?.location.client.propertyType || null,
               payablePeriods: Array.from(new Set(groupJobs.filter(payableOf).map((job) => format(job.date, 'yyyy-MM')))),

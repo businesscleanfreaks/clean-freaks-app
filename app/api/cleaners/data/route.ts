@@ -301,8 +301,8 @@ export async function GET(request: Request) {
             (first.schedule?.subcontractorPayType ?? first.location.client.cleanerPayType) === 'FLAT_RATE'
               ? 'FLAT_RATE'
               : 'PER_CLEAN'
-          const monthlyRate =
-            first.schedule?.defaultSubcontractorRate ?? first.subcontractorRate ?? 0
+          // The month's flat pay comes from its cleans (accountOwed), the same
+          // rule Payables and the payment use.
           const owed = accountOwed(
             accountJobs.map(j => ({
               id: j.id,
@@ -322,7 +322,6 @@ export async function GET(request: Request) {
               ),
             })),
             payType,
-            monthlyRate,
           )
 
           return {

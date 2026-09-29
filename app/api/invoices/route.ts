@@ -10,6 +10,7 @@ import { getInvoiceDefaults, resolveDueDate } from '@/lib/invoice-defaults'
 import { sendBlockedReason } from '@/lib/invoice-adjustments'
 import { invoiceCandidateKey, periodRange } from '@/lib/invoice-candidate-key'
 import { isValidPeriod as isValidAdjPeriod } from '@/lib/invoice-overview'
+import { invoiceCoverage } from '@/lib/invoice-coverage'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -363,6 +364,35 @@ export async function POST(request: Request) {
       }
     }
 
+    // What this invoice covers beyond its per-clean lines: a flat service's
+    // month, and a schedule's recurring add-ons. Grouped the way the invoice
+    // workspace groups them (active flat-rate schedules at the location), so
+    // the month it reserves is the one the workspace offers.
+    const flatAtLocations = await prisma.schedule.findMany({
+      where: { locationId: { in: [...new Set(jobs.map((job) => job.locationId))] }, isActive: true, clientPayType: 'FLAT_RATE' },
+      select: {
+        id: true, locationId: true, startDate: true, endDate: true, cadenceAnchor: true, pauseFrom: true, pauseTo: true,
+        frequency: true, daysOfWeek: true, monthlyPattern: true, customDates: true, defaultClientRate: true,
+      },
+    })
+    const flatSchedulesByScheduleId = new Map(
+      flatAtLocations.map((schedule) => [schedule.id, flatAtLocations.filter((other) => other.locationId === schedule.locationId)]),
+    )
+    const coverage = invoiceCoverage(
+      jobs.map((job) => ({
+        scheduleId: job.scheduleId,
+        date: job.date,
+        schedule: job.schedule
+          ? {
+              clientPayType: job.schedule.clientPayType,
+              recurringAddOns: job.schedule.recurringAddOnServices.filter((addOn) => addOn.isRecurring),
+            }
+          : null,
+      })),
+      flatSchedulesByScheduleId,
+      lineItems.map((item) => item.description),
+    )
+
     // Use transaction to ensure invoice creation and job updates happen atomically
     const invoice = await prisma.$transaction(async (tx) => {
       // Double-billing prevention: do not create another real invoice for jobs
@@ -422,6 +452,9 @@ export async function POST(request: Request) {
           showPaymentOptions: showPaymentOptions !== undefined ? showPaymentOptions : true,
           lineItems: {
             create: lineItems,
+          },
+          coverage: {
+            create: coverage,
           },
         },
         include: {

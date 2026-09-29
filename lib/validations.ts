@@ -113,7 +113,12 @@ export const createScheduleSchema = z.object({
   startWindowEnd: z.string().optional().nullable(),
 })
 
-export const updateScheduleSchema = createScheduleSchema.partial()
+// isActive is how "Stop this schedule" stops it. It was missing, so Zod
+// stripped it: the request succeeded, the page said "paused", and nothing
+// changed (audit #11).
+export const updateScheduleSchema = createScheduleSchema.partial().extend({
+  isActive: z.boolean().optional(),
+})
 
 export const changeScheduleGoingForwardSchema = createScheduleSchema.extend({
   carryForwardRecurringAddOns: z.boolean().optional().default(true),

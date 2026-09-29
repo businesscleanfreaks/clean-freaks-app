@@ -9,6 +9,7 @@ import {
   startOfUtcMonth,
   utcDateOnly,
 } from './schedule-dates'
+import { removeJobsFromDraftInvoices } from './job-cancellation'
 
 // The generator lives in lib/schedule-dates.ts; these names stay importable
 // from here for the routes and tests that already use them.
@@ -90,36 +91,6 @@ function dateMatchesSchedulePatternIgnoringStart(schedule: {
   }
 }
 
-function getHistoricalScheduleStartDate(schedule: {
-  startDate: Date
-  location?: {
-    client?: {
-      startDate?: Date | null
-    } | null
-  } | null
-}) {
-  const scheduleStart = utcDateOnly(new Date(schedule.startDate))
-  const clientStartValue = schedule.location?.client?.startDate
-  if (!clientStartValue) return scheduleStart
-
-  const clientStart = utcDateOnly(new Date(clientStartValue))
-  return clientStart < scheduleStart ? clientStart : scheduleStart
-}
-
-function getEarliestScheduleStartByLocation(schedules: Array<{ locationId: string; startDate: Date }>) {
-  const earliestByLocation = new Map<string, number>()
-
-  for (const schedule of schedules) {
-    const scheduleStart = utcDateOnly(new Date(schedule.startDate)).getTime()
-    const current = earliestByLocation.get(schedule.locationId)
-    if (current === undefined || scheduleStart < current) {
-      earliestByLocation.set(schedule.locationId, scheduleStart)
-    }
-  }
-
-  return earliestByLocation
-}
-
 export interface ReconciliationSchedule {
   id: string
   /** Original series anchor for every-N-weeks parity; null means startDate. */
@@ -197,18 +168,19 @@ export function planScheduleJobReconciliation(
   /** Jobs already on a sent or paid invoice · never repaired underneath one. */
   finalInvoicedJobIds: ReadonlySet<string> = new Set(),
 ): JobReconciliationPlan {
-  const earliestScheduleStartByLocation = getEarliestScheduleStartByLocation(schedules)
   const toCreate: JobReconciliationPlan['toCreate'] = []
   const toRepair: JobReconciliationPlan['toRepair'] = []
   let skippedCount = 0
 
   for (const schedule of schedules) {
-    const scheduleStart = utcDateOnly(new Date(schedule.startDate))
-    const isBaselineSchedule =
-      earliestScheduleStartByLocation.get(schedule.locationId) === scheduleStart.getTime()
-    const effectiveStartDate = isBaselineSchedule
-      ? getHistoricalScheduleStartDate(schedule)
-      : scheduleStart
+    // A schedule's cleans start on its own start date, never earlier (Josh's
+    // rule 1, 2026-09-28). This used to back-fill a location's earliest
+    // schedule from the CLIENT's start date. After a pause or a change made
+    // going forward, the newest interval could become that "earliest" one
+    // (the older interval having ended), and months of cleans nobody had
+    // scheduled appeared in the past · 52 of them in the live data, and a
+    // doubled flat-rate month (audit #9, #10).
+    const effectiveStartDate = utcDateOnly(new Date(schedule.startDate))
 
     const candidateDates = calculateScheduleDates({
       frequency: schedule.frequency,
@@ -573,14 +545,34 @@ export async function regenerateJobsForSchedule(
     firstJobDate: null, lastJobDate: null,
   }
 
-  if (!schedule || !schedule.isActive) {
-    logger.debug(`[regenerateJobs] Schedule ${scheduleId} is inactive or not found`)
+  if (!schedule) {
+    logger.debug(`[regenerateJobs] Schedule ${scheduleId} not found`)
     return emptySummary
+  }
+
+  // A stopped schedule keeps its history and loses its future. It used to
+  // return here with nothing done, so "Stop this schedule" left every future
+  // clean on the calendar, and the nightly job then marked them completed ·
+  // billable and payable work for a service that had ended (audit #12).
+  if (!schedule.isActive) {
+    const fromToday = utcDateOnly(new Date())
+    return prisma.$transaction(async (tx) => {
+      const future = await tx.job.findMany({
+        where: { scheduleId, date: { gte: fromToday }, status: 'SCHEDULED', subcontractorPaid: false, vendorPaid: false },
+        select: { id: true, invoiceLineItems: { select: { invoice: { select: { status: true } } } } },
+      })
+      // Work on a sent or paid invoice is a record of what was billed: kept.
+      const removable = future
+        .filter(job => !job.invoiceLineItems.some(li => li.invoice.status !== 'DRAFT' && li.invoice.status !== 'VOID'))
+        .map(job => job.id)
+      await removeJobsFromDraftInvoices(tx, removable)
+      const deleted = await tx.job.deleteMany({ where: { id: { in: removable } } })
+      return { ...emptySummary, deletedCount: deleted.count, protectedCount: future.length - removable.length }
+    }, { maxWait: 10000, timeout: 30000 })
   }
 
   // Never earlier than today: an edit rewrites the future, not the books.
   const now = regenerationStartDate(new Date(schedule.startDate), new Date(), options?.effectiveDate)
-  const startDate = utcDateOnly(new Date(schedule.startDate))
   // On an explicit schedule change, this month's cleans must rebuild even if a
   // DRAFT invoice was auto-generated for them (which marks them `invoiced`). The
   // nightly cron leaves this false so it never churns draft-attached cleans.
@@ -596,21 +588,22 @@ export async function regenerateJobsForSchedule(
         select: { jobId: true },
       })).map((li) => li.jobId).filter((x): x is string => !!x)
 
-      // DRAFT invoices for this schedule are regenerable (the candidate recomputes
-      // them live from the rebuilt cleans), so delete them and un-invoice their
-      // cleans — letting the rebuild below replace them to match the new schedule.
-      // Only drafts covering the range being rebuilt. Scoped to the whole
-      // schedule, an edit deleted draft invoices for past months it is not
-      // allowed to touch and un-invoiced their cleans.
-      const draftInvoiceIds = Array.from(new Set(
+      // Cleans this edit will rebuild come off any DRAFT invoice first: just
+      // those lines, and the draft is re-totalled. This used to delete the
+      // whole draft, so one schedule's edit threw away every other line on it
+      // · another location's cleans, add-ons, fees · and left that work marked
+      // invoiced with no invoice behind it (audit #2).
+      const draftLineJobIds = Array.from(new Set(
         (await tx.invoiceLineItem.findMany({
-          where: { job: { scheduleId, date: { gte: now } }, invoice: { status: 'DRAFT' } },
-          select: { invoiceId: true },
-        })).map((li) => li.invoiceId)
+          where: {
+            job: { scheduleId, date: { gte: now }, subcontractorPaid: false },
+            invoice: { status: 'DRAFT' },
+            ...(sentPaidJobIds.length > 0 ? { jobId: { notIn: sentPaidJobIds } } : {}),
+          },
+          select: { jobId: true },
+        })).map((li) => li.jobId).filter((x): x is string => !!x)
       ))
-      if (draftInvoiceIds.length > 0) {
-        await tx.invoice.deleteMany({ where: { id: { in: draftInvoiceIds }, status: 'DRAFT' } })
-      }
+      await removeJobsFromDraftInvoices(tx, draftLineJobIds)
       await tx.job.updateMany({
         where: {
           scheduleId,
@@ -651,14 +644,11 @@ export async function regenerateJobsForSchedule(
     const protectedCount = protectedJobIds.size
     logger.debug(`[regenerateJobs] Found ${protectedCount} protected jobs for schedule ${scheduleId}`)
 
-    const pastDeleted = await tx.job.deleteMany({
-      where: {
-        scheduleId,
-        date: { lt: startDate },
-        id: { notIn: Array.from(protectedJobIds) },
-      },
-    })
-
+    // Nothing dated before today is deleted by an edit. This used to delete
+    // every clean before the schedule's start date that was not invoiced or
+    // paid · history, with its notes and one-off rates, gone on saving the
+    // form (audit #13). A clean that should not exist is corrected on its own,
+    // never swept away by a schedule edit.
     const editableStatuses = rebuildDraftInvoicedJobs
       ? ['SCHEDULED', 'COMPLETED', 'CANCELLED']
       : ['SCHEDULED', 'CANCELLED']
@@ -674,7 +664,7 @@ export async function regenerateJobsForSchedule(
       },
     })
 
-    const deletedCount = pastDeleted.count + futureDeleted.count
+    const deletedCount = futureDeleted.count
 
     // Only update FUTURE editable jobs with the new subcontractor/rate/clientRate.
     // Past completed jobs keep their original assignment & rates

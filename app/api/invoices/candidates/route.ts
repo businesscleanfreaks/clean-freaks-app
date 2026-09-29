@@ -10,6 +10,7 @@ import { computePauseInvoiceAdjustment } from "@/lib/pause-billing"
 import { consumableLinesFor, type ConsumableKind } from '@/lib/consumables'
 import { requireAuth } from '@/lib/auth'
 import { flatBillingGroups, groupOverlapsPeriod, intervalForPeriod, midMonthPriceChange } from '@/lib/flat-rate-groups'
+import { recurringLineDescription, type CoverageKind } from '@/lib/invoice-coverage'
 
 export const dynamic = 'force-dynamic'
 
@@ -163,6 +164,7 @@ export async function GET(request: Request) {
         include: {
           client: true,
           lineItems: { include: { job: true } },
+          coverage: true,
         },
       }),
 
@@ -359,6 +361,15 @@ export async function GET(request: Request) {
           }
         })
       })
+      // Monthly charges an invoice already bills (lib/invoice-coverage.ts): a
+      // flat service's month, a schedule's recurring add-ons for a month.
+      const coveredKeys = new Set<string>()
+      clientInvoices.forEach(invoice => {
+        invoice.coverage.forEach(entry => coveredKeys.add(`${entry.scheduleId}:${entry.month}:${entry.kind}`))
+      })
+      const coveredMonth = (scheduleOrGroupId: string, month: string, kind: CoverageKind) =>
+        coveredKeys.has(`${scheduleOrGroupId}:${month}:${kind}`)
+
       const isReservedByInvoice = (job: JobWithRelations) => (
         reservedJobIds.has(job.id) ||
         (job.scheduleId ? reservedScheduleMonths.has(`${job.scheduleId}:${format(job.date, 'yyyy-MM')}`) : false)
@@ -570,9 +581,10 @@ export async function GET(request: Request) {
             // flat-rate client stayed READY after their month had gone out.
             // Sending again re-emailed the same invoice.
             const periodMonthKey = format(periodStart, 'yyyy-MM')
-            const alreadyInvoiced = groupSchedules.some((schedule) =>
-              reservedScheduleMonths.has(`${schedule.id}:${periodMonthKey}`)
-            )
+            const alreadyInvoiced = coveredMonth(billingGroupId, periodMonthKey, 'FLAT_MONTH') ||
+              groupSchedules.some((schedule) =>
+                reservedScheduleMonths.has(`${schedule.id}:${periodMonthKey}`)
+              )
             if (alreadyInvoiced) return
 
             // The terms in force this month: after a mid-month price change,
@@ -609,6 +621,8 @@ export async function GET(request: Request) {
           if (!job.scheduleId) return
           const billingGroupId = flatBillingGroupByScheduleId.get(job.scheduleId) ?? job.scheduleId
           flatBillingGroupByScheduleId.set(job.scheduleId, billingGroupId)
+          // A month already billed is not rebuilt from a clean added later.
+          if (coveredMonth(billingGroupId, format(job.date, 'yyyy-MM'), 'FLAT_MONTH')) return
           if (!scheduleRates.has(billingGroupId)) {
             scheduleRates.set(billingGroupId, {
               scheduleId: job.scheduleId,
@@ -656,7 +670,7 @@ export async function GET(request: Request) {
           const addOns = scheduleAddOns.get(billingGroupId) || []
           addOns.forEach(addOn => {
             lineItems.push({
-              description: `${addOn.description} (recurring)`,
+              description: recurringLineDescription(addOn.description),
               quantity: 1,
               price: addOn.rate,
               sourceType: 'RECURRING_ADD_ON',
@@ -750,6 +764,35 @@ export async function GET(request: Request) {
               sourceId: addOn.id,
               jobId: job.id,
               scheduleId: job.scheduleId || undefined,
+              locationId: job.locationId,
+              locationName: job.location.name,
+            })
+            total += addOn.clientRate
+          })
+        })
+
+        // A per-clean schedule's recurring add-ons, once for the month, as a
+        // flat-rate schedule's are. They were never billed here, while the
+        // dashboard counted them as revenue and the cleaner was paid for them
+        // (audit #4). Not again once an invoice covers them.
+        const monthKey = format(periodStart, 'yyyy-MM')
+        const perCleanSchedules = new Map<string, JobWithRelations>()
+        jobs.forEach(job => {
+          if (!job.scheduleId || job.status === 'CANCELLED' || !job.schedule) return
+          if (job.schedule.clientPayType === 'FLAT_RATE') return
+          if (!perCleanSchedules.has(job.scheduleId)) perCleanSchedules.set(job.scheduleId, job)
+        })
+        perCleanSchedules.forEach((job, scheduleId) => {
+          if (coveredMonth(scheduleId, monthKey, 'RECURRING_ADD_ONS')) return
+          const recurring = (job.schedule?.recurringAddOnServices || []).filter(addOn => addOn.isRecurring)
+          recurring.forEach(addOn => {
+            lineItems.push({
+              description: recurringLineDescription(addOn.description),
+              quantity: 1,
+              price: addOn.clientRate,
+              sourceType: 'RECURRING_ADD_ON',
+              sourceId: addOn.id,
+              scheduleId,
               locationId: job.locationId,
               locationName: job.location.name,
             })

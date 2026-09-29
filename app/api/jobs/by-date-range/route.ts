@@ -28,8 +28,13 @@ export async function GET(request: Request) {
       )
     }
 
-    const startDate = new Date(startStr)
-    const endDate = new Date(endStr)
+    // Cleans are stored at noon UTC on their day. A plain "YYYY-MM-DD" read as
+    // midnight made start=end=that day return nothing, so adding an add-on
+    // from the calendar found no clean and created a second $0 one beside it
+    // (audit #14). Date-only bounds cover the whole of both days.
+    const dayOnly = /^\d{4}-\d{2}-\d{2}$/
+    const startDate = dayOnly.test(startStr) ? new Date(`${startStr}T00:00:00.000Z`) : new Date(startStr)
+    const endDate = dayOnly.test(endStr) ? new Date(`${endStr}T23:59:59.999Z`) : new Date(endStr)
 
     // Validate dates
     if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
