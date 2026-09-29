@@ -28,11 +28,12 @@ export async function POST(
       )
     }
     
-    const { paymentMethod, paymentNotes } = validationResult.data
+    const { paymentMethod, paymentNotes, recordingSettled } = validationResult.data
 
     const result = await markInvoicePaid(prisma, resolvedParams.id, {
       method: paymentMethod || 'MANUAL',
       notes: paymentNotes || 'Marked as paid manually',
+      recordingSettled,
     })
 
     if (result.status === 'NOT_FOUND') {
@@ -40,6 +41,9 @@ export async function POST(
         { error: 'Invoice not found' },
         { status: 404 }
       )
+    }
+    if (result.status === 'NOT_PAYABLE') {
+      return NextResponse.json({ error: result.reason, code: 'INVOICE_NOT_PAYABLE' }, { status: 409 })
     }
 
     // Revalidate invoice pages

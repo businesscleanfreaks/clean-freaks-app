@@ -6,6 +6,7 @@ import { logger } from '@/lib/logger'
 import { evaluateInvoiceForSend } from '@/lib/invoice-guard'
 import { requireAuth } from '@/lib/auth'
 import { handleApiError } from '@/lib/api-error-handler'
+import { invoiceDeleteRefusal, invoicePaidRefusal } from '@/lib/invoice-status'
 
 export async function GET(
   request: Request,
@@ -92,6 +93,19 @@ export async function PUT(
       }
     }
 
+    // The same rule as mark-paid (lib/invoice-status.ts): a preview or an
+    // unsent draft cannot become PAID through this door either.
+    if (status === 'PAID') {
+      const current = await prisma.invoice.findUnique({
+        where: { id: resolvedParams.id },
+        select: { status: true },
+      })
+      const refusal = current && current.status !== 'PAID' ? invoicePaidRefusal(current.status) : null
+      if (refusal) {
+        return NextResponse.json({ error: refusal, code: 'INVOICE_NOT_PAYABLE' }, { status: 409 })
+      }
+    }
+
     const updateData: { status?: string; showPaymentOptions?: boolean; notes?: string | null } = {}
     if (notes !== undefined) updateData.notes = notes?.trim() ? notes.trim() : null
     if (status !== undefined) updateData.status = status
@@ -142,6 +156,14 @@ export async function DELETE(
         { error: 'Invoice not found' },
         { status: 404 }
       )
+    }
+
+    // A sent or paid invoice stays on record (lib/invoice-status.ts). Deleting
+    // one also put its cleans back up for billing, so the same work could be
+    // invoiced twice.
+    const refusal = invoiceDeleteRefusal(invoice.status)
+    if (refusal) {
+      return NextResponse.json({ error: refusal, code: 'INVOICE_ON_RECORD' }, { status: 409 })
     }
 
     logger.debug('[DELETE] Found invoice with', invoice.lineItems.length, 'line items')

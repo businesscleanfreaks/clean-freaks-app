@@ -4,6 +4,7 @@ import { logger } from '@/lib/logger'
 import { revalidatePath } from 'next/cache'
 import { requireAuth } from '@/lib/auth'
 import { handleApiError } from '@/lib/api-error-handler'
+import { invoiceDeleteRefusal } from '@/lib/invoice-status'
 
 const FINAL_INVOICE_STATUSES = ['SENT', 'PAID']
 
@@ -58,11 +59,10 @@ export async function POST(
     }
 
     if (resetType === 'full') {
-      if (FINAL_INVOICE_STATUSES.includes(invoice.status)) {
-        return NextResponse.json(
-          { error: `Invoice ${invoice.invoiceNumber} is ${invoice.status.toLowerCase()} and cannot be returned to Review. Void or status-reset it first.` },
-          { status: 409 }
-        )
+      // The same rule as deleting it (lib/invoice-status.ts).
+      const refusal = invoiceDeleteRefusal(invoice.status)
+      if (refusal) {
+        return NextResponse.json({ error: refusal, code: 'INVOICE_ON_RECORD' }, { status: 409 })
       }
 
       // Full reset: Delete invoice and unmark jobs
@@ -138,7 +138,14 @@ export async function POST(
         redirectTo: `/clients/${invoice.clientId}`,
       })
     } else {
-      // Status reset: Just reset payment info
+      // Status reset: Just reset payment info. Only a paid invoice has any:
+      // this used to set a draft or an unsent preview straight to SENT.
+      if (invoice.status !== 'PAID') {
+        return NextResponse.json(
+          { error: `Invoice ${invoice.invoiceNumber} is not marked paid, so there is no payment to undo.` },
+          { status: 409 },
+        )
+      }
       logger.info('Status reset for invoice:', invoice.invoiceNumber)
 
       const updatedInvoice = await prisma.invoice.update({

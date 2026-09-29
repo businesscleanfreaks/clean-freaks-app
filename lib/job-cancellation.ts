@@ -58,3 +58,36 @@ export async function removeJobsFromDraftInvoices(
 
   return { invoicesTouched: drafts.length, linesRemoved }
 }
+
+/** A cancelled clean's rates, and the schedule it came from. */
+export interface RestorableJob {
+  clientRate: number
+  subcontractorRate: number
+  schedule: { defaultClientRate: number; defaultSubcontractorRate: number } | null
+}
+
+/**
+ * What a cancelled clean gets back when it is restored, to scheduled or
+ * straight to completed.
+ *
+ * Skipped recurring cleans zero their rates while cancelled, so a restore
+ * recovers the schedule's rates unless the caller gives its own. It is no
+ * longer a cancellation, so its late-cancel fee goes too.
+ *
+ * The individual route did this and the bulk route did not: restoring several
+ * cleans at once left them at $0 with the fee still on (audit R04).
+ */
+export function restoredJobFields(
+  job: RestorableJob,
+  given: { clientRate?: number; subcontractorRate?: number; cancellationFee?: number | null } = {},
+): { clientRate?: number; subcontractorRate?: number; cancellationFee?: null } {
+  const out: { clientRate?: number; subcontractorRate?: number; cancellationFee?: null } = {}
+  if (given.clientRate === undefined && job.clientRate === 0 && job.schedule) {
+    out.clientRate = job.schedule.defaultClientRate
+  }
+  if (given.subcontractorRate === undefined && job.subcontractorRate === 0 && job.schedule) {
+    out.subcontractorRate = job.schedule.defaultSubcontractorRate
+  }
+  if (given.cancellationFee === undefined) out.cancellationFee = null
+  return out
+}

@@ -7,9 +7,14 @@
  * transaction and in tests. Idempotent: an already-PAID invoice is left alone and
  * reported back, and `confirmationNumber` is stored as paymentTransactionId so the
  * same Zelle notification can't double-apply.
+ *
+ * Only a sent invoice can be paid (lib/invoice-status.ts): a preview or an
+ * unsent draft is refused with the reason, unless the draft is being recorded
+ * as already settled.
  */
 import { prisma } from '@/lib/db'
 import type { Prisma } from '@prisma/client'
+import { invoicePaidRefusal } from '@/lib/invoice-status'
 
 type DbClient = typeof prisma | Prisma.TransactionClient
 
@@ -18,11 +23,14 @@ export interface MarkInvoicePaidOptions {
   notes?: string
   confirmationNumber?: string | null
   receivedAt?: Date
+  /** A draft recorded as already paid when it is created. */
+  recordingSettled?: boolean
 }
 
 export type MarkInvoicePaidResult =
   | { status: 'PAID'; invoiceId: string }
   | { status: 'ALREADY_PAID'; invoiceId: string }
+  | { status: 'NOT_PAYABLE'; invoiceId: string; reason: string }
   | { status: 'NOT_FOUND' }
 
 export async function markInvoicePaid(
@@ -37,6 +45,8 @@ export async function markInvoicePaid(
 
   if (!invoice) return { status: 'NOT_FOUND' }
   if (invoice.status === 'PAID') return { status: 'ALREADY_PAID', invoiceId }
+  const refusal = invoicePaidRefusal(invoice.status, { recordingSettled: opts.recordingSettled })
+  if (refusal) return { status: 'NOT_PAYABLE', invoiceId, reason: refusal }
 
   const now = opts.receivedAt ?? new Date()
   await db.invoice.update({

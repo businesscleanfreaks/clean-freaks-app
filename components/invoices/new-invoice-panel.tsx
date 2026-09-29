@@ -121,7 +121,11 @@ export function NewInvoicePanel({ open, onClose, onCreated }: {
         await fetch(`/api/invoices/${id}/mark-paid`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ paymentMethod: "MANUAL", paymentNotes: "Recorded as already paid on creation" }),
+          body: JSON.stringify({
+            paymentMethod: "MANUAL",
+            paymentNotes: "Recorded as already paid on creation",
+            recordingSettled: true,
+          }),
         })
       }
 

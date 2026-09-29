@@ -318,50 +318,6 @@ export function InvoiceDetail({ invoice, onDataChange }: InvoiceDetailProps) {
     }
   }
 
-  // Full reset - delete invoice and unmark jobs
-  const handleFullReset = async () => {
-    const confirmed = await confirm({
-      title: "⚠️ Full Reset - Delete Invoice?",
-      description: `This will:\n• DELETE invoice ${invoice.invoiceNumber} entirely\n• Return ${invoice.lineItems.length} job(s) to ready-to-bill status\n\nYou can then create a fresh invoice from the client page.\n\n⚠️ This action cannot be undone.`,
-      confirmText: "Delete & Reset",
-      cancelText: "Cancel",
-      variant: "destructive",
-    })
-
-    if (!confirmed) return
-
-    setResetting(true)
-    try {
-      const response = await fetch(`/api/invoices/${invoice.id}/reset`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'full' }),
-      })
-
-      if (!response.ok) {
-        await showApiError(response, 'Failed to reset invoice')
-        return
-      }
-
-      const data = await response.json()
-      const { showSuccess } = await import('@/lib/toast')
-      showSuccess(data.message)
-      
-      // Redirect to client page or invoices
-      if (data.redirectTo) {
-        router.push(data.redirectTo)
-      } else {
-        router.push('/invoices')
-      }
-    } catch (error) {
-      const { showError } = await import('@/lib/toast')
-      showError('Failed to reset invoice')
-    } finally {
-      setResetting(false)
-    }
-  }
-
-
   return (
     <>
       <ConfirmDialog />
@@ -473,18 +429,22 @@ export function InvoiceDetail({ invoice, onDataChange }: InvoiceDetailProps) {
               {uninvoicing ? 'Returning...' : 'Un-invoice & Return to Ready'}
             </Button>
           )}
-          <Button
-            variant="destructive"
-            onClick={handleDelete}
-            disabled={deleting || uninvoicing || updating}
-          >
-            {deleting ? (
-              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-            ) : (
-              <Trash2 className="h-4 w-4 mr-2" />
-            )}
-            {deleting ? 'Deleting...' : 'Delete'}
-          </Button>
+          {/* Only a draft can be deleted: a sent invoice stays on record
+              (lib/invoice-status.ts) and is corrected by editing and resending. */}
+          {status === 'DRAFT' && (
+            <Button
+              variant="destructive"
+              onClick={handleDelete}
+              disabled={deleting || uninvoicing || updating}
+            >
+              {deleting ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              ) : (
+                <Trash2 className="h-4 w-4 mr-2" />
+              )}
+              {deleting ? 'Deleting...' : 'Delete'}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -574,8 +534,9 @@ export function InvoiceDetail({ invoice, onDataChange }: InvoiceDetailProps) {
         </CardContent>
       </Card>
 
-      {/* Invoice Management - Reset/Undo actions */}
-      {(status === 'SENT' || status === 'PAID') && (
+      {/* Undo a payment. Deleting a sent or paid invoice is refused
+          (lib/invoice-status.ts), so there is no delete here. */}
+      {status === 'PAID' && (
         <Card className="border-2 border-dashed border-orange-300 bg-orange-50/50">
           <CardHeader className="pb-2">
             <div className="flex items-center gap-2">
@@ -588,37 +549,22 @@ export function InvoiceDetail({ invoice, onDataChange }: InvoiceDetailProps) {
           </CardHeader>
           <CardContent>
             <div className="flex flex-wrap gap-3">
-              {status === 'PAID' && (
-                <Button
-                  variant="outline"
-                  onClick={handleResetStatus}
-                  disabled={resetting}
-                  className="border-orange-300 text-orange-700 hover:bg-orange-100"
-                >
-                  {resetting ? (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  ) : (
-                    <RefreshCw className="h-4 w-4 mr-2" />
-                  )}
-                  Reset to SENT (Undo Payment)
-                </Button>
-              )}
               <Button
                 variant="outline"
-                onClick={handleFullReset}
+                onClick={handleResetStatus}
                 disabled={resetting}
-                className="border-red-300 text-red-700 hover:bg-red-100"
+                className="border-orange-300 text-orange-700 hover:bg-orange-100"
               >
                 {resetting ? (
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                 ) : (
-                  <Trash2 className="h-4 w-4 mr-2" />
+                  <RefreshCw className="h-4 w-4 mr-2" />
                 )}
-                Delete &amp; Return Jobs to Ready
+                Reset to SENT (Undo Payment)
               </Button>
             </div>
             <p className="text-xs text-orange-500 mt-3">
-              💡 Reset to SENT: Undo payment so you can re-record it. Delete &amp; Return: Removes the invoice entirely and puts jobs back in the &quot;Need to Invoice&quot; list.
+              💡 Reset to SENT: Undo payment so you can re-record it. The invoice itself stays on record.
             </p>
           </CardContent>
         </Card>

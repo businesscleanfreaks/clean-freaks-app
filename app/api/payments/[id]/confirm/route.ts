@@ -74,6 +74,7 @@ export async function POST(
       })
       if (paid.status === 'ALREADY_PAID') return { conflict: true as const }
       if (paid.status === 'NOT_FOUND') return { notFound: true as const }
+      if (paid.status === 'NOT_PAYABLE') return { notPayable: paid.reason }
 
       await tx.paymentMatch.update({
         where: { id },
@@ -96,6 +97,9 @@ export async function POST(
     }
     if ('notFound' in result) {
       return NextResponse.json({ error: 'Invoice not found' }, { status: 404 })
+    }
+    if ('notPayable' in result) {
+      return NextResponse.json({ error: result.notPayable, code: 'INVOICE_NOT_PAYABLE' }, { status: 409 })
     }
 
     revalidatePath('/payables')

@@ -884,7 +884,6 @@ POST /api/settings/email/test
 GET  /api/settings/email-template
 PUT  /api/settings/email-template
 GET  /api/search
-POST /api/admin/data-corrections
 ```
 
 ## 17. Performance Notes

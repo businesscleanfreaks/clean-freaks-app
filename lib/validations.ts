@@ -313,6 +313,8 @@ export const markInvoicePaidSchema = z.object({
     errorMap: () => ({ message: 'Invalid payment method' }),
   }).optional().default('MANUAL'),
   paymentNotes: z.string().max(2000, 'Notes too long').optional().nullable(),
+  /** A draft recorded as already paid when it is created (New invoice → "Already paid"). */
+  recordingSettled: z.boolean().optional(),
 })
 
 // Login Rate Limiting Schema (for tracking attempts)

@@ -8,7 +8,7 @@ import { cascadeJobUpdate } from '@/lib/cascading-updates'
 import { hasFinalInvoice } from '@/lib/invoice-status'
 import { draftLineUpdates } from '@/lib/draft-invoice-lines'
 import { jobChangeBlockedReason } from '@/lib/job-mutation-guard'
-import { removeJobsFromDraftInvoices } from '@/lib/job-cancellation'
+import { removeJobsFromDraftInvoices, restoredJobFields } from '@/lib/job-cancellation'
 import { requireAuth } from '@/lib/auth'
 
 async function recalculateDraftInvoiceTotal(invoiceId: string, tx: any) {
@@ -78,6 +78,7 @@ export async function PUT(
           date: true,
           clientRate: true,
           subcontractorRate: true,
+          cancellationFee: true,
           schedule: {
             select: {
               defaultClientRate: true,
@@ -125,6 +126,12 @@ export async function PUT(
             locationId !== undefined,
           changesWorker: vendorId !== undefined || subcontractorId !== undefined,
           assignsVendor: Boolean(vendorId),
+          status,
+          // Compared as the route writes it below, so a form that re-sends the
+          // fee it already has is not read as changing it.
+          changesCancellationFee:
+            cancellationFee !== undefined &&
+            (cancellationFee && cancellationFee > 0 ? cancellationFee : null) !== (currentJob.cancellationFee ?? null),
         },
       )
       if (blockedReason) {
@@ -242,19 +249,10 @@ export async function PUT(
       const isBeingRestored =
         (status === 'SCHEDULED' || status === 'COMPLETED') && currentJob.status === 'CANCELLED'
 
-      // Skipped recurring cleans intentionally zero their rates while cancelled.
-      // Restoring without an explicit override should recover schedule defaults.
+      // Recovers the schedule's rates and drops the late-cancel fee, the same
+      // way the bulk route restores (lib/job-cancellation.ts).
       if (isBeingRestored) {
-        if (clientRate === undefined && currentJob.clientRate === 0 && currentJob.schedule) {
-          updateData.clientRate = currentJob.schedule.defaultClientRate
-        }
-        if (subcontractorRate === undefined && currentJob.subcontractorRate === 0 && currentJob.schedule) {
-          updateData.subcontractorRate = currentJob.schedule.defaultSubcontractorRate
-        }
-        // A restored clean is no longer a cancellation — drop any fee that was attached.
-        if (cancellationFee === undefined) {
-          updateData.cancellationFee = null
-        }
+        Object.assign(updateData, restoredJobFields(currentJob, { clientRate, subcontractorRate, cancellationFee }))
       }
 
       // Handle payment cleanup if unmarking as unpaid

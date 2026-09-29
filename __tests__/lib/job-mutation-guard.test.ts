@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest"
 import {
+  changesOutcome,
   describeBlocked,
   jobChangeBlockedReason,
   partitionBulkChange,
@@ -86,11 +87,61 @@ describe("assigning a vendor", () => {
 
 describe("an intent that touches nothing guarded", () => {
   it("is allowed however the job stands", () => {
-    // Completing or cancelling a paid job is not blocked individually, so it
-    // must not be blocked in bulk either. Moving these rules must not tighten
-    // them: a bulk action stricter than the single action is its own surprise.
+    // A note or a start time, say. Locked work is locked against what it was
+    // billed and paid at, not against being looked after.
     const paid = job({ subcontractorPaid: true, vendorPaid: true, invoiceLineItems: onSentInvoice })
     expect(jobChangeBlockedReason(paid, {})).toBeNull()
+  })
+})
+
+describe("cancelling or restoring", () => {
+  const onPaidInvoice = [{ invoice: { status: "PAID" } }]
+
+  it("is allowed on ordinary work, and on a draft invoice", () => {
+    expect(jobChangeBlockedReason(job(), { status: "CANCELLED" })).toBeNull()
+    expect(jobChangeBlockedReason(job({ invoiceLineItems: onDraftInvoice }), { status: "CANCELLED" })).toBeNull()
+  })
+
+  it("is refused on a sent or paid invoice", () => {
+    // The audit's finding: moving this clean a day was refused, cancelling it was not.
+    for (const lines of [onSentInvoice, onPaidInvoice]) {
+      expect(jobChangeBlockedReason(job({ invoiceLineItems: lines }), { status: "CANCELLED" }))
+        .toContain("sent or paid invoice")
+    }
+  })
+
+  it("is refused once the cleaner or the vendor has been paid", () => {
+    expect(jobChangeBlockedReason(job({ subcontractorPaid: true }), { status: "CANCELLED" })).toContain("void the payment")
+    expect(jobChangeBlockedReason(job({ vendorPaid: true }), { status: "CANCELLED" })).toContain("vendor payment")
+  })
+
+  it("refuses restoring a locked cancelled clean, to scheduled or straight to completed", () => {
+    const cancelled = job({ status: "CANCELLED", invoiceLineItems: onSentInvoice })
+    expect(jobChangeBlockedReason(cancelled, { status: "SCHEDULED" })).toContain("cancel or restore")
+    expect(jobChangeBlockedReason(cancelled, { status: "COMPLETED" })).toContain("cancel or restore")
+  })
+
+  it("refuses changing the late-cancel fee on locked work", () => {
+    expect(jobChangeBlockedReason(job({ status: "CANCELLED", subcontractorPaid: true }), { changesCancellationFee: true }))
+      .toContain("cancel or restore")
+  })
+
+  it("lets a locked clean be marked completed, which confirms what was billed", () => {
+    const locked = job({ invoiceLineItems: onSentInvoice, subcontractorPaid: true })
+    expect(jobChangeBlockedReason(locked, { status: "COMPLETED" })).toBeNull()
+  })
+
+  it("does not read a status the job already has as a change", () => {
+    const cancelled = job({ status: "CANCELLED", invoiceLineItems: onSentInvoice })
+    expect(changesOutcome(cancelled, { status: "CANCELLED" })).toBe(false)
+    expect(jobChangeBlockedReason(cancelled, { status: "CANCELLED" })).toBeNull()
+  })
+
+  it("is refused in a batch exactly as it is one at a time", () => {
+    const jobs = [job({ id: "sent", invoiceLineItems: onSentInvoice }), job({ id: "free" })]
+    const result = partitionBulkChange(jobs, { status: "CANCELLED" })
+    expect(result.allowed.map(j => j.id)).toEqual(["free"])
+    expect(result.blocked.map(b => b.id)).toEqual(["sent"])
   })
 })
 

@@ -10,6 +10,7 @@ import { applyLargePayoutHold } from "@/lib/payout-threshold"
 import { ensureOperationalDataForDateRange } from "@/lib/operational-reconciliation"
 import { flatPayGroups, settledFlatMonths } from '@/lib/pay-groups'
 import { cleanerOwedForCancellation } from '@/lib/cancellation-fee'
+import { isOpenInvoiceStatus } from '@/lib/invoice-status'
 
 export const dynamic = 'force-dynamic'
 
@@ -216,10 +217,13 @@ export async function GET(request: Request) {
             const waitingCadence = waitingJob
               ? getEffectiveCadence(cadenceSub, scheduleFor(waitingJob.scheduleId))
               : null
+            // What "Mark client paid" marks: sent invoices still owed. It used
+            // to take every invoice not yet PAID, so an unsent draft or a
+            // preview (stored VOID) was marked paid along with the real one.
             const clientInvoiceIds = Array.from(new Set(
               groupJobs.flatMap((job) =>
                 job.invoiceLineItems
-                  .filter((lineItem) => lineItem.invoice.status !== 'PAID')
+                  .filter((lineItem) => isOpenInvoiceStatus(lineItem.invoice.status))
                   .map((lineItem) => lineItem.invoice.id),
               ),
             ))
@@ -239,7 +243,8 @@ export async function GET(request: Request) {
             // invoices are outstanding. Work that was never invoiced is not
             // paid work, so an empty list on its own does not clear the hold.
             const coveringLineItems = groupJobs.flatMap((job) => job.invoiceLineItems)
-            const clientHasPaid = coveringLineItems.length > 0 && clientInvoiceIds.length === 0
+            const clientHasPaid =
+              coveringLineItems.length > 0 && coveringLineItems.every((lineItem) => lineItem.invoice.status === 'PAID')
             const largeHold = applyLargePayoutHold({ owed: g.owedAmount, clientHasPaid })
             if (largeHold.held) {
               status = 'waiting'
