@@ -2,6 +2,7 @@ import { endOfMonth, format, startOfMonth, subMonths } from "date-fns"
 import { NextRequest, NextResponse } from "next/server"
 import { handleApiError } from "@/lib/api-error-handler"
 import { requireAuth } from "@/lib/auth"
+import { businessNow } from "@/lib/business-time"
 import { parseDateOnlyForStorage } from "@/lib/date-only"
 import { prisma } from "@/lib/db"
 import { createExpenseSchema } from "@/lib/validations"
@@ -9,7 +10,7 @@ import { createExpenseSchema } from "@/lib/validations"
 export const dynamic = "force-dynamic"
 
 function selectedMonth(request: NextRequest) {
-  const now = new Date()
+  const now = businessNow()
   const year = Number(new URL(request.url).searchParams.get("year") ?? now.getFullYear())
   const month = Number(new URL(request.url).searchParams.get("month") ?? now.getMonth())
   if (!Number.isInteger(year) || year < 2000 || year > 2200 || !Number.isInteger(month) || month < 0 || month > 11) {

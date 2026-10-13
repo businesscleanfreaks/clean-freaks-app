@@ -1,4 +1,5 @@
 import { parseDateOnly } from '@/lib/date-only'
+import { businessNow } from './business-time'
 
 type ScheduleTimingLike = {
   startDate?: Date | string | null
@@ -23,7 +24,7 @@ function normalizeEndDate(value?: Date | string | null) {
 
 export function getScheduleLifecycle<T extends ScheduleTimingLike>(
   schedule: T,
-  referenceDate: Date = new Date()
+  referenceDate: Date = businessNow()
 ): ScheduleLifecycle {
   const today = new Date(referenceDate)
   today.setHours(12, 0, 0, 0)

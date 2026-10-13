@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/db"
 import { requireAuth } from "@/lib/auth"
+import { businessNow } from "@/lib/business-time"
 import { format, endOfDay } from "date-fns"
 import { getBillingStartDate } from "@/lib/billing-settings"
 
@@ -14,7 +15,7 @@ export async function GET(
     await requireAuth()
     const { id } = await params
     const billingStartDate = await getBillingStartDate()
-    const today = endOfDay(new Date())
+    const today = endOfDay(businessNow())
 
     const subcontractor = await prisma.subcontractor.findUnique({
       where: { id },
@@ -69,7 +70,7 @@ export async function GET(
 
     // Header
     lines.push(`Statement for: ${subcontractor.name}`)
-    lines.push(`Generated: ${format(new Date(), 'MMMM d, yyyy')}`)
+    lines.push(`Generated: ${format(businessNow(), 'MMMM d, yyyy')}`)
     lines.push('')
 
     // UNPAID SECTION
@@ -110,7 +111,7 @@ export async function GET(
     const csv = lines.join('\n')
 
     const safeName = subcontractor.name.replace(/[^a-zA-Z0-9]/g, '_')
-    const filename = `Statement_${safeName}_${format(new Date(), 'yyyy-MM-dd')}.csv`
+    const filename = `Statement_${safeName}_${format(businessNow(), 'yyyy-MM-dd')}.csv`
 
     return new NextResponse(csv, {
       status: 200,

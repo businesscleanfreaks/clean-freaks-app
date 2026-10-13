@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { businessNow } from '@/lib/business-time'
 import { prisma } from "@/lib/db"
 import { startOfMonth, endOfMonth, format } from "date-fns"
 import { getBillingStartDate } from "@/lib/billing-settings"
@@ -102,7 +103,7 @@ export async function GET(request: Request) {
     const periodFirstDay = billingStartDate && noonUtc(billingStartDate) > periodFirstDayRaw
       ? noonUtc(billingStartDate)
       : periodFirstDayRaw
-    const currentMonthStart = startOfMonth(new Date())
+    const currentMonthStart = startOfMonth(businessNow())
     const olderWorkCutoff = periodStart < currentMonthStart ? periodStart : currentMonthStart
 
     await ensureOperationalDataForDateRange({

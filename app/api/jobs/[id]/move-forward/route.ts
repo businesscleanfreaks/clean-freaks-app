@@ -82,6 +82,7 @@ export async function POST(
             status: true,
             subcontractorPaid: true,
             vendorPaid: true,
+            overrides: true,
             invoiceLineItems: { select: { invoice: { select: { status: true } } } },
           },
         })
@@ -101,10 +102,20 @@ export async function POST(
           where: { id: job.scheduleId! },
           data: { startTime },
         })
+        // A later visit with its own time keeps it (audit CF-03). The visit
+        // this was started from takes the new time and follows the schedule.
+        const followerIds = seriesJobs
+          .filter(seriesJob => updatableIds.includes(seriesJob.id))
+          .filter(seriesJob => seriesJob.id === job.id || !seriesJob.overrides.includes('time'))
+          .map(seriesJob => seriesJob.id)
         await tx.job.updateMany({
-          where: { id: { in: updatableIds } },
+          where: { id: { in: followerIds } },
           data: { startTime },
         })
+        const anchor = seriesJobs.find(seriesJob => seriesJob.id === job.id)
+        if (anchor?.overrides.includes('time')) {
+          await tx.job.update({ where: { id: job.id }, data: { overrides: anchor.overrides.filter(o => o !== 'time') } })
+        }
 
         return {
           updated: updatableIds.length,

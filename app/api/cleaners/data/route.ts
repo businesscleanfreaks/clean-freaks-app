@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { getErrorMessage } from '@/lib/logger'
 import { requireAuth } from '@/lib/auth'
+import { businessNow, businessTodayKey } from '@/lib/business-time'
 import {
   accountOwed,
   clampDay,
@@ -51,12 +52,12 @@ export async function GET(request: Request) {
   }
   try {
     const url = new URL(request.url)
-    const period = url.searchParams.get('period') || new Date().toISOString().slice(0, 7)
+    const period = url.searchParams.get('period') || businessTodayKey().slice(0, 7)
     if (!/^\d{4}-\d{2}$/.test(period)) {
       return NextResponse.json({ error: 'Period must look like 2026-08' }, { status: 400 })
     }
     const { start, end } = monthRange(period)
-    const now = new Date()
+    const now = businessNow()
 
     const [cleaners, jobs, receipts, payments, vendors, consumables] = await Promise.all([
       prisma.subcontractor.findMany({

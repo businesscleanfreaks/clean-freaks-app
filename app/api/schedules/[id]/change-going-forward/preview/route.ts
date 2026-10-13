@@ -2,6 +2,7 @@ import { endOfDay, startOfDay, subDays } from 'date-fns'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { requireAuth } from '@/lib/auth'
+import { businessNow } from '@/lib/business-time'
 import { logger } from '@/lib/logger'
 import { calculateScheduleDates, previewScheduleChanges, diffScheduleChange } from '@/lib/regenerate-schedule-jobs'
 import { changeScheduleGoingForwardSchema } from '@/lib/validations'
@@ -67,7 +68,7 @@ export async function POST(
 
     const newStartDate = startOfDay(parseDateOnly(newScheduleData.startDate)!)
     const currentStartDate = startOfDay(parseDateOnly(existingSchedule.startDate)!)
-    const today = startOfDay(new Date())
+    const today = startOfDay(businessNow())
 
     if (newStartDate < today) {
       return NextResponse.json(
@@ -126,7 +127,7 @@ export async function POST(
         excludedDates: existingSchedule.excludedDates,
       })
 
-      const today = startOfDay(new Date())
+      const today = startOfDay(businessNow())
       let futureJobsToCreate = 0
       let firstNewJobDate: string | null = null
       let lastNewJobDate: string | null = null

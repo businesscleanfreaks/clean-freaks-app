@@ -55,11 +55,11 @@ beforeEach(() => {
   mocks.requireAuth.mockResolvedValue({ id: 'test-user' })
   mocks.jobFindUnique.mockResolvedValue(sourceJob())
   mocks.jobFindMany.mockResolvedValue([
-    { id: 'job-current', status: 'SCHEDULED', subcontractorPaid: false, vendorPaid: false, invoiceLineItems: [draftLine] },
-    { id: 'job-future', status: 'SCHEDULED', subcontractorPaid: false, vendorPaid: false, invoiceLineItems: [] },
-    { id: 'job-final', status: 'SCHEDULED', subcontractorPaid: false, vendorPaid: false, invoiceLineItems: [sentLine] },
-    { id: 'job-paid', status: 'SCHEDULED', subcontractorPaid: true, vendorPaid: false, invoiceLineItems: [] },
-    { id: 'job-cancelled', status: 'CANCELLED', subcontractorPaid: false, vendorPaid: false, invoiceLineItems: [] },
+    { id: 'job-current', status: 'SCHEDULED', subcontractorPaid: false, vendorPaid: false, overrides: [], invoiceLineItems: [draftLine] },
+    { id: 'job-future', status: 'SCHEDULED', subcontractorPaid: false, vendorPaid: false, overrides: [], invoiceLineItems: [] },
+    { id: 'job-final', status: 'SCHEDULED', subcontractorPaid: false, vendorPaid: false, overrides: [], invoiceLineItems: [sentLine] },
+    { id: 'job-paid', status: 'SCHEDULED', subcontractorPaid: true, vendorPaid: false, overrides: [], invoiceLineItems: [] },
+    { id: 'job-cancelled', status: 'CANCELLED', subcontractorPaid: false, vendorPaid: false, overrides: [], invoiceLineItems: [] },
   ])
 })
 

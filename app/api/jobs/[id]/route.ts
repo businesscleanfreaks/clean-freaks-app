@@ -10,6 +10,7 @@ import { draftLineUpdates } from '@/lib/draft-invoice-lines'
 import { jobChangeBlockedReason } from '@/lib/job-mutation-guard'
 import { removeJobsFromDraftInvoices, restoredJobFields } from '@/lib/job-cancellation'
 import { requireAuth } from '@/lib/auth'
+import { overridesAfterEdit, type VisitFacts } from '@/lib/visit-overrides'
 
 async function recalculateDraftInvoiceTotal(invoiceId: string, tx: any) {
   const lineItems = await tx.invoiceLineItem.findMany({
@@ -75,15 +76,25 @@ export async function PUT(
           status: true,
           scheduleId: true,
           vendorId: true,
+          subcontractorId: true,
           date: true,
+          startTime: true,
+          startWindowBegin: true,
+          startWindowEnd: true,
           clientRate: true,
           subcontractorRate: true,
           cancellationFee: true,
+          overrides: true,
           schedule: {
             select: {
               defaultClientRate: true,
               defaultSubcontractorRate: true,
               clientPayType: true,
+              subcontractorId: true,
+              timeType: true,
+              startTime: true,
+              startWindowBegin: true,
+              startWindowEnd: true,
             },
           },
           location: {
@@ -198,6 +209,7 @@ export async function PUT(
         notes?: string | null
         isTrial?: boolean
         trialNotes?: string | null
+        overrides?: string[]
       } = {}
 
       if (locationId !== undefined) updateData.locationId = locationId
@@ -253,6 +265,34 @@ export async function PUT(
       // way the bulk route restores (lib/job-cancellation.ts).
       if (isBeingRestored) {
         Object.assign(updateData, restoredJobFields(currentJob, { clientRate, subcontractorRate, cancellationFee }))
+      }
+
+      // Remember which schedule facts this one visit now holds on its own
+      // (moved, a substitute, its own time or price), so a later schedule
+      // edit keeps them instead of rebuilding the visit (audit CF-03).
+      if (currentJob.schedule) {
+        const before: VisitFacts = {
+          date: currentJob.date,
+          startTime: currentJob.startTime,
+          startWindowBegin: currentJob.startWindowBegin,
+          startWindowEnd: currentJob.startWindowEnd,
+          subcontractorId: currentJob.subcontractorId,
+          vendorId: currentJob.vendorId,
+          clientRate: currentJob.clientRate,
+          subcontractorRate: currentJob.subcontractorRate,
+        }
+        const after: VisitFacts = {
+          date: updateData.date ?? before.date,
+          startTime: updateData.startTime !== undefined ? updateData.startTime : before.startTime,
+          startWindowBegin: updateData.startWindowBegin !== undefined ? updateData.startWindowBegin : before.startWindowBegin,
+          startWindowEnd: updateData.startWindowEnd !== undefined ? updateData.startWindowEnd : before.startWindowEnd,
+          subcontractorId: updateData.subcontractorId !== undefined ? updateData.subcontractorId : before.subcontractorId,
+          vendorId: updateData.vendorId !== undefined ? updateData.vendorId : before.vendorId,
+          clientRate: updateData.clientRate ?? before.clientRate,
+          subcontractorRate: updateData.subcontractorRate ?? before.subcontractorRate,
+        }
+        const overrides = overridesAfterEdit(currentJob.overrides, before, after, currentJob.schedule)
+        if (overrides.join() !== currentJob.overrides.join()) updateData.overrides = overrides
       }
 
       // Handle payment cleanup if unmarking as unpaid

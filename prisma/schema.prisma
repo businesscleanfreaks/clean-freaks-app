@@ -333,6 +333,10 @@ model Job {
   notes             String?
   isTrial           Boolean  @default(false)
   trialNotes        String?
+  /// Schedule facts this one visit holds on its own because someone changed
+  /// it: "date", "time", "cleaner", "clientRate", "cleanerRate". Schedule
+  /// edits keep these and update only the rest. See lib/visit-overrides.ts.
+  overrides         String[] @default([])
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 

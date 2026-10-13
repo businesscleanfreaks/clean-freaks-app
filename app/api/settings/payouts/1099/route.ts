@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { businessNow } from '@/lib/business-time'
 import { requireAuth } from '@/lib/auth'
 import { handleApiError } from '@/lib/api-error-handler'
 import { getCleaner1099Totals, summarize1099, build1099Csv } from '@/lib/payouts-1099'
@@ -10,7 +11,7 @@ export async function GET(req: Request) {
     await requireAuth()
     const { searchParams } = new URL(req.url)
     const parsedYear = parseInt(searchParams.get('year') || '', 10)
-    const year = Number.isFinite(parsedYear) ? parsedYear : new Date().getFullYear()
+    const year = Number.isFinite(parsedYear) ? parsedYear : businessNow().getFullYear()
 
     const rows = await getCleaner1099Totals(year)
 

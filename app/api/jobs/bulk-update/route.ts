@@ -5,6 +5,7 @@ import { requireAuth } from '@/lib/auth'
 import { logger } from '@/lib/logger'
 import { partitionBulkChange, describeBlocked } from '@/lib/job-mutation-guard'
 import { removeJobsFromDraftInvoices, restoredJobFields } from '@/lib/job-cancellation'
+import { overridesAfterEdit, type VisitFacts } from '@/lib/visit-overrides'
 import { z } from 'zod'
 
 const bulkUpdateSchema = z.object({
@@ -56,9 +57,26 @@ export async function PUT(request: Request) {
         scheduleId: true,
         subcontractorPaid: true,
         vendorPaid: true,
+        date: true,
+        startTime: true,
+        startWindowBegin: true,
+        startWindowEnd: true,
+        subcontractorId: true,
+        vendorId: true,
         clientRate: true,
         subcontractorRate: true,
-        schedule: { select: { defaultClientRate: true, defaultSubcontractorRate: true } },
+        overrides: true,
+        schedule: {
+          select: {
+            defaultClientRate: true,
+            defaultSubcontractorRate: true,
+            subcontractorId: true,
+            timeType: true,
+            startTime: true,
+            startWindowBegin: true,
+            startWindowEnd: true,
+          },
+        },
         invoiceLineItems: {
           select: { invoice: { select: { status: true } } },
         },
@@ -108,8 +126,30 @@ export async function PUT(request: Request) {
       })
 
       // Each restored clean gets its own rates back, as a single restore does.
+      const restoredRates = new Map<string, ReturnType<typeof restoredJobFields>>()
       for (const job of restoring) {
-        await tx.job.update({ where: { id: job.id }, data: restoredJobFields(job) })
+        const fields = restoredJobFields(job)
+        restoredRates.set(job.id, fields)
+        await tx.job.update({ where: { id: job.id }, data: fields })
+      }
+
+      // A cleaner put on these visits is a substitute for each of them, and a
+      // restored rate follows the schedule again: recorded so a later schedule
+      // edit keeps the one and updates the other (audit CF-03).
+      for (const job of allowed) {
+        if (!job.schedule) continue
+        const before: VisitFacts = job
+        const restored = restoredRates.get(job.id) ?? {}
+        const after: VisitFacts = {
+          ...before,
+          subcontractorId: subcontractorId !== undefined ? subcontractorId : before.subcontractorId,
+          clientRate: restored.clientRate ?? before.clientRate,
+          subcontractorRate: restored.subcontractorRate ?? before.subcontractorRate,
+        }
+        const overrides = overridesAfterEdit(job.overrides, before, after, job.schedule)
+        if (overrides.join() !== job.overrides.join()) {
+          await tx.job.update({ where: { id: job.id }, data: { overrides } })
+        }
       }
 
       return { count: updated.count, ...cleanup }

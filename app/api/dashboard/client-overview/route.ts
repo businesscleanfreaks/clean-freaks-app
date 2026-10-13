@@ -5,6 +5,7 @@ import { formatFrequency, formatPayType, getAvgOccurrencesPerMonth } from "@/lib
 import { logger } from "@/lib/logger"
 import { handleApiError } from "@/lib/api-error-handler"
 import { requireAuth } from "@/lib/auth"
+import { businessNow } from "@/lib/business-time"
 import { projectSingleScheduleForMonth, type ProjectableSchedule } from "@/lib/schedule-projection"
 import { getAverageScheduleOccurrencesPerMonth } from "@/lib/schedule-averages"
 import { getPrimaryScheduleForDisplay, getScheduleLifecycle, sortSchedulesForDisplay } from "@/lib/schedule-timing"
@@ -19,12 +20,12 @@ export async function GET(request: NextRequest) {
     logger.debug("[client-overview] Starting request...")
 
     const { searchParams } = new URL(request.url)
-    const year = parseInt(searchParams.get("year") || new Date().getFullYear().toString())
-    const month = parseInt(searchParams.get("month") || new Date().getMonth().toString())
+    const year = parseInt(searchParams.get("year") || businessNow().getFullYear().toString())
+    const month = parseInt(searchParams.get("month") || businessNow().getMonth().toString())
 
     const periodStart = startOfMonth(new Date(year, month, 1))
     const periodEnd = endOfMonth(new Date(year, month, 1))
-    const now = new Date()
+    const now = businessNow()
     const isPastMonth = periodEnd < startOfDay(now)
 
     await ensureOperationalDataForDateRange({

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/db"
 import { requireAuth } from "@/lib/auth"
+import { businessNow } from "@/lib/business-time"
 import { logger, getErrorMessage } from "@/lib/logger"
 import { getBillingStartDate } from "@/lib/billing-settings"
 import { isJobPayable } from "@/lib/payment-cadence"
@@ -30,7 +31,7 @@ export async function GET(
     }
 
     const billingStartDate = await getBillingStartDate()
-    const today = new Date()
+    const today = businessNow()
     today.setHours(23, 59, 59, 999)
 
     // Build period query if period param provided

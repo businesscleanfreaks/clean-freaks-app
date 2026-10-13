@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { businessNow } from '@/lib/business-time'
 import { prisma } from "@/lib/db"
 import { requireAuth } from "@/lib/auth"
 import { format } from "date-fns"
@@ -48,7 +49,7 @@ export async function GET(req: Request) {
 
     const csv = lines.join('\n')
     const statusLabel = status || 'all'
-    const filename = `Invoices_${statusLabel}_${format(new Date(), 'yyyy-MM-dd')}.csv`
+    const filename = `Invoices_${statusLabel}_${format(businessNow(), 'yyyy-MM-dd')}.csv`
 
     return new NextResponse(csv, {
       status: 200,

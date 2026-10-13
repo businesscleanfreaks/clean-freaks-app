@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { format } from "date-fns"
 import { prisma } from "@/lib/db"
 import { requireAuth } from "@/lib/auth"
+import { businessNow } from "@/lib/business-time"
 import { getBillingStartDate } from "@/lib/billing-settings"
 import { getEffectiveCadence, isJobPayable, getPayableStatusText } from "@/lib/payment-cadence"
 import type { CadenceSubcontractorInfo, CadenceScheduleInfo, CadenceJobInfo } from "@/lib/payment-cadence"
@@ -112,12 +113,12 @@ export async function GET(request: Request) {
   try {
     await requireAuth()
     const billingStartDate = await getBillingStartDate()
-    const today = new Date()
+    const today = businessNow()
     today.setHours(23, 59, 59, 999)
 
     // Selected month (for paid history). Owed is "now" and only shown for the
     // current month; past months show what was paid then.
-    const now = new Date()
+    const now = businessNow()
     const currentPeriod = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
     const periodParam = new URL(request.url).searchParams.get("period")
     const period = periodParam && /^\d{4}-\d{2}$/.test(periodParam) ? periodParam : currentPeriod

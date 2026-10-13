@@ -11,6 +11,7 @@ export interface DiffRow {
   cleaner: string | null
   clientRate: number | null
   protectedJob: boolean
+  oneOff?: boolean
 }
 export interface ScheduleDiff {
   rows: DiffRow[]
@@ -87,6 +88,11 @@ export function ScheduleDiffPreview({ diff }: { diff: ScheduleDiff | null | unde
                 </span>
                 <span className="min-w-0 flex-1 truncate text-zinc-500">{r.cleaner || "Unassigned"}</span>
                 {r.clientRate != null && <span className="flex-shrink-0 font-mono text-[11px] text-zinc-600">{fmtMoney(r.clientRate)}</span>}
+                {r.oneOff && (
+                  <span className="flex-shrink-0 rounded bg-sky-50 px-1 text-[9px] font-semibold uppercase text-sky-700" title="Changed on its own, so its own changes are kept">
+                    one-off
+                  </span>
+                )}
                 {r.protectedJob && (
                   <span className="flex-shrink-0 rounded bg-zinc-100 px-1 text-[9px] font-semibold uppercase text-zinc-500" title="Invoiced/paid — won't change">
                     locked

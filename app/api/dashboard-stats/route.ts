@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { prisma } from "@/lib/db"
 import { startOfDay, endOfDay, startOfMonth, endOfMonth, subDays } from "date-fns"
 import { requireAuth } from "@/lib/auth"
+import { businessNow } from "@/lib/business-time"
 import { getAvgOccurrencesPerMonth } from "@/lib/frequency-utils"
 import { getBillingStartDate } from "@/lib/billing-settings"
 import { getAverageScheduleOccurrencesPerMonth } from "@/lib/schedule-averages"
@@ -16,7 +17,7 @@ export const dynamic = 'force-dynamic'
 export async function GET() {
   try {
     await requireAuth()
-    const now = new Date()
+    const now = businessNow()
     const todayStart = startOfDay(now)
     const thirtyDaysAgo = subDays(now, 30)
     const monthStart = startOfMonth(now)

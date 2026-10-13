@@ -17,6 +17,7 @@
  *
  * Pure: no Prisma, no env, no clock.
  */
+import { isPracticeCopy } from './practice-copy'
 
 export type SendOutcome =
   /** A real message was accepted by the provider. */
@@ -98,6 +99,9 @@ export function realSendingEnabled(config: {
   allowRealClientEmails?: boolean
   enableSending?: boolean
 }): boolean {
+  // The practice copy never emails clients: a real send there goes to the
+  // practice address instead, like a practice invoice (lib/practice-copy.ts).
+  if (isPracticeCopy()) return false
   return Boolean(config.allowRealClientEmails) && Boolean(config.enableSending)
 }
 

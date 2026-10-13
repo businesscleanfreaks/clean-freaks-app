@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { businessNow, businessTodayKey } from '@/lib/business-time'
 import { prisma } from '@/lib/db'
 import { requireAuth } from '@/lib/auth'
 import { logger } from '@/lib/logger'
@@ -29,7 +30,7 @@ export async function GET(
   try {
     const { id } = await Promise.resolve(params)
     const url = new URL(request.url)
-    const period = url.searchParams.get('period') || new Date().toISOString().slice(0, 7)
+    const period = url.searchParams.get('period') || businessTodayKey().slice(0, 7)
     if (!/^\d{4}-\d{2}$/.test(period)) {
       return NextResponse.json({ error: 'Period must look like 2026-08' }, { status: 400 })
     }
@@ -72,7 +73,7 @@ export async function GET(
           // work that happened, work due by now, and cancellations with a fee.
           OR: [
             { status: 'COMPLETED' },
-            { status: 'SCHEDULED', date: { lte: new Date() } },
+            { status: 'SCHEDULED', date: { lte: businessNow() } },
             { status: 'CANCELLED', cancellationFee: { gt: 0 } },
           ],
         },

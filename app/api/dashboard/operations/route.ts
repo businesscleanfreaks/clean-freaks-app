@@ -2,12 +2,13 @@ import { differenceInCalendarDays, endOfDay, endOfMonth, format, startOfMonth } 
 import { NextRequest, NextResponse } from "next/server"
 import { handleApiError } from "@/lib/api-error-handler"
 import { requireAuth } from "@/lib/auth"
+import { businessNow } from "@/lib/business-time"
 import { prisma } from "@/lib/db"
 
 export const dynamic = "force-dynamic"
 
 function getPeriod(request: NextRequest) {
-  const now = new Date()
+  const now = businessNow()
   const params = new URL(request.url).searchParams
   const year = Number(params.get("year") ?? now.getFullYear())
   const month = Number(params.get("month") ?? now.getMonth())
@@ -22,7 +23,7 @@ export async function GET(request: NextRequest) {
   try {
     await requireAuth()
     const period = getPeriod(request)
-    const now = endOfDay(new Date())
+    const now = endOfDay(businessNow())
 
     const jobs = await prisma.job.findMany({
       where: {

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { logger } from '@/lib/logger'
+import { businessNow } from '@/lib/business-time'
 import { authorizeCron } from '@/lib/cron-auth'
 import { alertOperationalIssue } from '@/lib/error-alerting'
 
@@ -12,7 +13,9 @@ export async function POST(request: Request) {
   }
   try {
     // Auto-complete jobs in the past that are still scheduled
-    const today = new Date()
+    // Los Angeles' today: this runs at 05:00 UTC, which is still the
+    // evening before in Los Angeles (audit CF-05).
+    const today = businessNow()
     today.setHours(0, 0, 0, 0)
 
     const result = await prisma.job.updateMany({

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { businessNow } from '@/lib/business-time'
 import { startOfMonth, endOfMonth } from 'date-fns'
 import { computeClientProration } from '@/lib/proration'
 import { logger } from '@/lib/logger'
@@ -28,8 +29,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       monthStart = new Date(Date.UTC(y, m - 1, 1, 12, 0, 0))
       monthEnd = new Date(Date.UTC(y, m, 0, 12, 0, 0))
     } else {
-      monthStart = startOfMonth(new Date())
-      monthEnd = endOfMonth(new Date())
+      monthStart = startOfMonth(businessNow())
+      monthEnd = endOfMonth(businessNow())
     }
 
     const rows = await computeClientProration(id, monthStart, monthEnd)

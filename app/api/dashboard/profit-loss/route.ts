@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { businessNow } from '@/lib/business-time'
 import { prisma } from "@/lib/db"
 import { startOfMonth, endOfMonth, startOfDay, endOfDay } from "date-fns"
 import { logger } from "@/lib/logger"
@@ -12,8 +13,8 @@ export async function GET(request: NextRequest) {
   try {
     await requireAuth()
     const { searchParams } = new URL(request.url)
-    const year = parseInt(searchParams.get("year") || new Date().getFullYear().toString())
-    const month = parseInt(searchParams.get("month") || new Date().getMonth().toString())
+    const year = parseInt(searchParams.get("year") || businessNow().getFullYear().toString())
+    const month = parseInt(searchParams.get("month") || businessNow().getMonth().toString())
 
     const monthStart = startOfMonth(new Date(year, month, 1))
     const monthEnd = endOfMonth(new Date(year, month, 1))

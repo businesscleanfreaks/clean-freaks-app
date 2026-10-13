@@ -5,6 +5,7 @@ import { logger } from "@/lib/logger"
 import { getBillingStartDate } from "@/lib/billing-settings"
 import { ensureOperationalDataForDateRange } from "@/lib/operational-reconciliation"
 import { requireAuth } from '@/lib/auth'
+import { businessNow } from '@/lib/business-time'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,7 +27,7 @@ export async function GET(request: Request) {
     const cursor = searchParams.get('cursor')
     const period = searchParams.get('period') || 'all'
 
-    const now = new Date()
+    const now = businessNow()
     const currentMonthStart = startOfMonth(now)
     const currentMonthEnd = endOfMonth(now)
 

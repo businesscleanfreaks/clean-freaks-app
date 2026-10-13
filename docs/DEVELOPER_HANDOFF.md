@@ -188,7 +188,6 @@ prisma/
   schema.prisma         Database schema.
 
 scripts/
-  sync-source-of-truth.ts
   backfill-vendors.ts
   backfill-schedule-pay-type.ts
   create-admin-user.ts
@@ -720,7 +719,6 @@ The business source of truth is the spreadsheet maintained by the team. The app 
 Important scripts:
 
 ```text
-scripts/sync-source-of-truth.ts
 scripts/fix-data-accuracy.ts
 scripts/fix-claude-checklist.ts
 scripts/fix-modern-animal-trial-end.ts
@@ -728,17 +726,9 @@ scripts/backfill-vendors.ts
 scripts/backfill-schedule-pay-type.ts
 ```
 
-### sync-source-of-truth.ts
+### The old spreadsheet import (removed)
 
-This script currently expects JSON input, not a raw `.xlsx` workbook.
-
-Flags:
-
-- `--apply`: actually writes changes.
-- `--regenerate`: regenerate jobs after sync.
-- `--repair-jobs`: repair jobs without full regeneration where applicable.
-
-Without `--apply`, treat script output as a dry run.
+`scripts/sync-source-of-truth.ts` and its parser (`lib/source-sheet-sections.ts`) were removed in October 2026. The app is now the source of truth, so there is nothing to import, and the audit found the script could write one client's details onto another. Compare against the sheets by reading them, never by syncing them in.
 
 ### Safe Data Repair Practice
 

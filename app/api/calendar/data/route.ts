@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { prisma } from "@/lib/db"
 import { requireAuth } from "@/lib/auth"
 import { logger } from "@/lib/logger"
+import { businessNow } from "@/lib/business-time"
 import { ensureOperationalDataForDateRange } from "@/lib/operational-reconciliation"
 
 export const dynamic = 'force-dynamic'
@@ -13,7 +14,7 @@ export async function GET() {
     await requireAuth()
     // Load the visible calendar month plus leading/trailing week days. Wider
     // ranges are fetched lazily by the calendar when the user navigates.
-    const today = new Date()
+    const today = businessNow()
     const startDate = new Date(today.getFullYear(), today.getMonth(), 1)
     startDate.setDate(startDate.getDate() - startDate.getDay())
     startDate.setHours(0, 0, 0, 0)

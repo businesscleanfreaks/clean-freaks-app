@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/db'
+import { businessToday } from './business-time'
 import { logger } from '@/lib/logger'
 import { hasFinalInvoice } from '@/lib/invoice-status'
 import {
@@ -10,6 +11,7 @@ import {
   utcDateOnly,
 } from './schedule-dates'
 import { removeJobsFromDraftInvoices } from './job-cancellation'
+import { ONE_OFF_COUNTS, followSchedule, hasOneOffChange, overridesKey } from './visit-overrides'
 
 // The generator lives in lib/schedule-dates.ts; these names stay importable
 // from here for the routes and tests that already use them.
@@ -399,7 +401,7 @@ export async function previewScheduleChanges(
 
   // Merge updates with current schedule to simulate the change
   const merged = { ...schedule, ...updates }
-  const now = utcDateOnly(new Date())
+  const now = businessToday()
   const startDate = utcDateOnly(new Date(merged.startDate))
 
   // Count protected jobs. Only SENT/PAID invoices and recorded cleaner payments
@@ -512,7 +514,7 @@ export async function previewScheduleChanges(
  */
 export function regenerationStartDate(
   scheduleStartDate: Date,
-  today: Date = new Date(),
+  today: Date = businessToday(),
   explicitEffectiveDate?: Date,
 ): Date {
   const start = utcDateOnly(scheduleStartDate)
@@ -555,7 +557,7 @@ export async function regenerateJobsForSchedule(
   // clean on the calendar, and the nightly job then marked them completed ·
   // billable and payable work for a service that had ended (audit #12).
   if (!schedule.isActive) {
-    const fromToday = utcDateOnly(new Date())
+    const fromToday = businessToday()
     return prisma.$transaction(async (tx) => {
       const future = await tx.job.findMany({
         where: { scheduleId, date: { gte: fromToday }, status: 'SCHEDULED', subcontractorPaid: false, vendorPaid: false },
@@ -572,7 +574,7 @@ export async function regenerateJobsForSchedule(
   }
 
   // Never earlier than today: an edit rewrites the future, not the books.
-  const now = regenerationStartDate(new Date(schedule.startDate), new Date(), options?.effectiveDate)
+  const now = regenerationStartDate(new Date(schedule.startDate), businessToday(), options?.effectiveDate)
   // On an explicit schedule change, this month's cleans must rebuild even if a
   // DRAFT invoice was auto-generated for them (which marks them `invoiced`). The
   // nightly cron leaves this false so it never churns draft-attached cleans.
@@ -653,37 +655,6 @@ export async function regenerateJobsForSchedule(
       ? ['SCHEDULED', 'COMPLETED', 'CANCELLED']
       : ['SCHEDULED', 'CANCELLED']
 
-    const futureDeleted = await tx.job.deleteMany({
-      where: {
-        scheduleId,
-        date: { gte: now },
-        status: { in: editableStatuses },
-        invoiced: false,
-        subcontractorPaid: false,
-        id: { notIn: Array.from(protectedJobIds) },
-      },
-    })
-
-    const deletedCount = futureDeleted.count
-
-    // Only update FUTURE editable jobs with the new subcontractor/rate/clientRate.
-    // Past completed jobs keep their original assignment & rates
-    // so invoices and cleaner-pay calculations stay accurate.
-    const updated = await tx.job.updateMany({
-      where: {
-        scheduleId,
-        subcontractorPaid: false,
-        invoiced: false,
-        status: { notIn: ['COMPLETED', 'CANCELLED'] },
-        date: { gte: now },
-      },
-      data: {
-        subcontractorId: schedule.subcontractorId,
-        subcontractorRate: schedule.defaultSubcontractorRate,
-        clientRate: schedule.defaultClientRate,
-      },
-    })
-
     // Calculate candidate dates using the shared helper
     const candidateDates = calculateScheduleDates({
       frequency: schedule.frequency,
@@ -696,10 +667,78 @@ export async function regenerateJobsForSchedule(
       endDate: schedule.endDate,
     })
 
+    const futureCandidateDates = candidateDates.filter((date) => date >= now)
+    const candidateDays = new Set(futureCandidateDates.map((date) => date.getTime()))
+    const scheduleStart = utcDateOnly(new Date(schedule.startDate))
+    const scheduleEnd = schedule.endDate ? utcDateOnly(new Date(schedule.endDate)) : null
+    const withinSchedule = (date: Date) => date >= scheduleStart && (!scheduleEnd || date <= scheduleEnd)
+
+    // Future visits this edit may change. Skipped and cancelled visits are
+    // protected above and never reach here, so a skip stays skipped.
+    const futureJobs = await tx.job.findMany({
+      where: {
+        scheduleId,
+        date: { gte: now },
+        status: { in: editableStatuses },
+        invoiced: false,
+        subcontractorPaid: false,
+        // Work a vendor has been paid for is a record, like work paid to a
+        // cleaner: never removed or rewritten by a schedule edit.
+        vendorPaid: false,
+        id: { notIn: Array.from(protectedJobIds) },
+      },
+      select: {
+        id: true,
+        date: true,
+        status: true,
+        overrides: true,
+        notes: true,
+        _count: ONE_OFF_COUNTS,
+      },
+    })
+
+    // A visit someone changed on its own (moved, a substitute, its own price
+    // or time, a note, an add-on or supplies) is kept for as long as the
+    // schedule runs, and only the facts nobody changed follow the schedule.
+    // These were all deleted and rebuilt from the pattern, which is how a
+    // moved clean, a substitute or Hyena's $180 visit vanished on the next
+    // save, pause or change going forward (audit CF-03).
+    //
+    // A visit nobody changed simply follows the pattern: kept and updated on a
+    // day the schedule still has, removed on a day it no longer has.
+    const removableIds: string[] = []
+    const followers = new Map<string, { overrides: string[]; ids: string[] }>()
+    for (const job of futureJobs) {
+      const keep = hasOneOffChange(job) ? withinSchedule(job.date) : candidateDays.has(job.date.getTime())
+      if (!keep) {
+        removableIds.push(job.id)
+        continue
+      }
+      // A clean already marked done keeps the facts it was done with.
+      if (job.status !== 'SCHEDULED') continue
+      const key = overridesKey(job.overrides)
+      const group = followers.get(key) ?? { overrides: job.overrides, ids: [] }
+      group.ids.push(job.id)
+      followers.set(key, group)
+    }
+
+    const futureDeleted = removableIds.length > 0
+      ? await tx.job.deleteMany({ where: { id: { in: removableIds } } })
+      : { count: 0 }
+    const deletedCount = futureDeleted.count
+
+    // Past cleans are never touched here, so invoices and cleaner pay for
+    // work already done keep the cleaner and rates it was done at.
+    let updatedCount = 0
+    for (const { overrides, ids } of Array.from(followers.values())) {
+      const data = followSchedule(overrides, schedule)
+      if (Object.keys(data).length === 0) continue
+      const result = await tx.job.updateMany({ where: { id: { in: ids } }, data })
+      updatedCount += result.count
+    }
+
     let createdCount = 0
     let skippedCount = 0
-
-    const futureCandidateDates = candidateDates.filter((date) => date >= now)
 
     if (futureCandidateDates.length > 0) {
       // Find dates already occupied by this schedule. Different schedules at
@@ -751,7 +790,7 @@ export async function regenerateJobsForSchedule(
 
     return {
       deletedCount,
-      updatedCount: updated.count,
+      updatedCount,
       createdCount,
       protectedCount,
       skippedCount,
@@ -782,6 +821,8 @@ export interface ScheduleChangeDiffRow {
   cleaner: string | null
   clientRate: number | null
   protectedJob: boolean
+  /** Changed on its own (moved, substitute, own price...): kept by the change. */
+  oneOff?: boolean
 }
 
 export interface ScheduleChangeDiffResult {
@@ -834,7 +875,7 @@ export async function diffScheduleChange(
   })
   if (!schedule) return empty
 
-  const today = utcDateOnly(new Date())
+  const today = businessToday()
   const effectiveFrom = updates.startDate ? parseUtcDateOnly(updates.startDate) : today
   const mergedEndDate = updates.endDate !== undefined ? updates.endDate : schedule.endDate
 
@@ -857,6 +898,10 @@ export async function diffScheduleChange(
 
   const newDates = calculateScheduleDates({
     frequency: String(updates.frequency ?? schedule.frequency),
+    // The new interval keeps the original series' week parity (the change
+    // route copies the anchor), so the preview must count from it too, or an
+    // every-two-weeks client previews on the wrong weeks.
+    cadenceAnchor: updates.cadenceAnchor ?? schedule.cadenceAnchor ?? schedule.startDate,
     startDate: effectiveFrom,
     endDate: mergedEndDate ?? null,
     daysOfWeek: updates.daysOfWeek !== undefined ? updates.daysOfWeek : schedule.daysOfWeek,
@@ -893,6 +938,22 @@ export async function diffScheduleChange(
   })
   const protectedSet = new Set(protectedJobs.map((j) => utcDateOnly(j.date).getTime()))
 
+  // Visits changed on their own are kept by the change, with their own facts
+  // (audit CF-03), so the preview shows them as kept rather than rebuilt.
+  const oneOffJobs = (await prisma.job.findMany({
+    where: { scheduleId, date: { gte: windowFrom, lte: windowTo }, status: 'SCHEDULED' },
+    select: {
+      date: true,
+      clientRate: true,
+      overrides: true,
+      notes: true,
+      subcontractor: { select: { name: true } },
+      vendor: { select: { name: true } },
+      _count: ONE_OFF_COUNTS,
+    },
+  })).filter(hasOneOffChange)
+  const oneOffByMs = new Map(oneOffJobs.map((j) => [utcDateOnly(j.date).getTime(), j]))
+
   const oldCleaner = schedule.subcontractor?.name ?? null
   const oldClientRate = schedule.defaultClientRate
   let newCleaner = oldCleaner
@@ -909,12 +970,28 @@ export async function diffScheduleChange(
   // old interval still running until the change date).
   const classifyMs = Math.max(effectiveFrom.getTime(), today.getTime())
 
-  const allMs = Array.from(new Set([...oldSet, ...newSet])).sort((a, b) => a - b)
+  const allMs = Array.from(new Set([...oldSet, ...newSet, ...oneOffByMs.keys()])).sort((a, b) => a - b)
   const rows: ScheduleChangeDiffRow[] = []
   for (const ms of allMs) {
     const isProtected = protectedSet.has(ms)
     if (ms < classifyMs) {
       rows.push({ iso: isoOf(ms), kind: 'kept', cleaner: oldCleaner, clientRate: oldClientRate, protectedJob: isProtected })
+      continue
+    }
+    const oneOff = oneOffByMs.get(ms)
+    if (oneOff && !isProtected) {
+      // Its own facts stay; the ones nobody changed follow the new schedule.
+      const ownCleaner = oneOff.overrides.includes('cleaner')
+      const ownPrice = oneOff.overrides.includes('clientRate')
+      const followsChange = (!ownCleaner && cleanerChanged) || (!ownPrice && rateChanged) || (!oneOff.overrides.includes('time') && timeChanged)
+      rows.push({
+        iso: isoOf(ms),
+        kind: followsChange ? 'modified' : 'kept',
+        cleaner: ownCleaner ? (oneOff.vendor?.name ?? oneOff.subcontractor?.name ?? null) : newCleaner,
+        clientRate: ownPrice ? oneOff.clientRate : newClientRate,
+        protectedJob: false,
+        oneOff: true,
+      })
       continue
     }
     const inOld = oldSet.has(ms)

@@ -12,13 +12,13 @@ import {
   propertyTypeForClientPaymentRule,
 } from '@/lib/client-payment-rules'
 import { getPayoutSettings } from '@/lib/payout-settings'
-import { businessDayKey } from '@/lib/business-time'
+import { businessDayKey, businessNow } from '@/lib/business-time'
 import { buildClientListFacts } from '@/lib/client-listing-facts'
 
 export const dynamic = 'force-dynamic'
 
 async function getClientWithDetails(id: string) {
-  const now = new Date()
+  const now = businessNow()
   const profileJobsStart = new Date(now)
   profileJobsStart.setDate(profileJobsStart.getDate() - 60)
   profileJobsStart.setHours(0, 0, 0, 0)
@@ -276,7 +276,7 @@ export async function PUT(
 
     if (isPausing) {
       // Cancel all future SCHEDULED jobs for this client
-      const now = startOfDay(new Date())
+      const now = startOfDay(businessNow())
       await prisma.job.updateMany({
         where: {
           location: { clientId: params.id },
@@ -301,7 +301,7 @@ export async function PUT(
     if (isResuming) {
       // First, clean up stale future jobs from the pause
       // so regeneration doesn't hit unique constraint violations
-      const now = startOfDay(new Date())
+      const now = startOfDay(businessNow())
       const locationIds = client.locations.map(l => l.id)
 
       try {

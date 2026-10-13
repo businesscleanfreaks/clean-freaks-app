@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/db'
+import { businessNow } from './business-time'
 import { logger } from '@/lib/logger'
 import { getBillingStartDate } from '@/lib/billing-settings'
 import { endOfDay, format } from 'date-fns'
@@ -13,7 +14,7 @@ import { endOfDay, format } from 'date-fns'
 export async function recalculateSubcontractorBalance(subcontractorId: string): Promise<number> {
   try {
     const billingStartDate = await getBillingStartDate()
-    const today = endOfDay(new Date())
+    const today = endOfDay(businessNow())
 
     // Fetch all unpaid jobs for subcontractor, including add-ons
     // Assumed completion model: past SCHEDULED jobs are treated as completed

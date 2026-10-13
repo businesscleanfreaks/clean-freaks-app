@@ -345,10 +345,18 @@ export function ComposeWindow({
         r = await sendInvoiceEmail(invoiceId, { ...base, confirmMismatch: true })
       }
       if (!r.ok) { showError(r.error || "Failed to send invoice"); return }
-      if (r.warning === "SENDING_DISABLED" || r.warning === "FORCED_TEST") {
-        showSuccess(isTest ? "Test sent" : "Saved · sending is in test mode (enable it in Settings → Email)")
+      const practiceInbox = r.practiceAddress || "your practice address"
+      if (r.warning === "SENDING_DISABLED") {
+        // Held: nothing left at all, not even the practice copy.
+        showError(isTest
+          ? "Practice copy not sent. Check the practice address and the sending switch in Settings → Email."
+          : "Not sent: sending is switched off in Settings → Email. The invoice is still a draft.")
+      } else if (isTest) {
+        showSuccess(`Practice copy sent to ${practiceInbox}. The client and their CC got nothing.`)
+      } else if (r.warning === "FORCED_TEST") {
+        showSuccess(`Real client emails are off, so only ${practiceInbox} got this. The invoice is still a draft.`)
       } else {
-        showSuccess(isTest ? "Test email sent" : mode === "resend" ? "Corrected invoice resent" : `Invoice sent to ${to.join(", ")}`)
+        showSuccess(mode === "resend" ? "Corrected invoice resent" : `Invoice sent to ${to.join(", ")}`)
       }
       if (!isTest) { clearComposeDraft(inv.candidateId); onSent(); onClose() }
     } catch {
@@ -674,8 +682,9 @@ export function ComposeWindow({
           </div>
 
           <button onClick={() => send(true)} disabled={sending}
+            title="Sends only to your practice address. The client and their CC get nothing."
             className="inline-flex flex-none items-center gap-1.5 text-[12px] font-semibold text-stone-500 transition-colors hover:text-stone-800 disabled:opacity-50">
-            <TestTube size={13} /> Send test
+            <TestTube size={13} /> Send practice copy
           </button>
 
           {adjustmentsBlockedReason && (

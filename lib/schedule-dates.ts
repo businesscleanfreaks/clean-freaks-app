@@ -11,6 +11,7 @@
  */
 
 import { normaliseMonthlyPattern } from './monthly-pattern'
+import { businessToday } from './business-time'
 
 export interface ScheduleDateParams {
   frequency: string
@@ -133,7 +134,7 @@ function getLastWeekdayOfMonth(year: number, month: number, weekday: number): Da
  *   Pass a custom date to project further into the future (e.g. for P&L forecasts).
  */
 export function calculateScheduleDates(params: ScheduleDateParams, rangeEnd?: Date): Date[] {
-  const now = utcDateOnly(new Date())
+  const now = businessToday()
   const startDate = parseUtcDateOnly(params.startDate)
   const projectedEndDate = rangeEnd ? utcDateOnly(rangeEnd) : addUtcMonths(now, 3)
   const scheduleEndDate = params.endDate ? parseUtcDateOnly(params.endDate) : null

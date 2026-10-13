@@ -7,6 +7,7 @@
 
 import nodemailer from 'nodemailer'
 import { getEmailConfig, type EmailConfig } from '@/lib/email-settings'
+import { isPracticeCopy } from '@/lib/practice-copy'
 
 export interface EmailOptions {
   to: string | string[]
@@ -38,8 +39,9 @@ export interface EmailResult {
 export async function sendEmail(options: EmailOptions): Promise<EmailResult> {
   const config = await getEmailConfig()
 
-  // CRITICAL SAFETY CHECK: don't send to real clients unless both flags are on.
-  if (!config.allowRealClientEmails || !config.enableSending) {
+  // CRITICAL SAFETY CHECK: don't send to real clients unless both flags are on,
+  // and never from the practice copy, whose settings came over with real data.
+  if (isPracticeCopy() || !config.allowRealClientEmails || !config.enableSending) {
     console.log('[EMAIL] SAFETY: Real client emails disabled. Email would have been sent:')
     console.log('  To:', options.to)
     console.log('  Subject:', options.subject)
@@ -189,13 +191,25 @@ async function sendViaResend(options: EmailOptions, config: EmailConfig): Promis
   }
 }
 
+/** Who the real email would have gone to, shown on a practice copy. */
+export interface PracticeRecipients {
+  to: string[]
+  cc: string[]
+}
+
 /**
- * Send a test email to the configured test address.
- * Test emails bypass the ALLOW_REAL_CLIENT_EMAILS check since they only ever go
- * to the operator's own test inbox — but still require sending to be enabled.
+ * Send a practice copy to the configured test address, and nowhere else.
+ * Practice copies bypass the ALLOW_REAL_CLIENT_EMAILS check since they only
+ * ever go to the operator's own inbox, but still require sending to be enabled.
+ *
+ * The message is rebuilt field by field rather than spread from the caller's
+ * options: spreading carried the caller's `cc` along, so a "test" of an invoice
+ * reached the client's real CC (audit CF-02). The real recipients are listed in
+ * a banner at the top instead, so the practice copy still shows who the real
+ * one would reach.
  */
 export async function sendTestEmail(
-  options: Omit<EmailOptions, 'to'>,
+  options: Omit<EmailOptions, 'to' | 'cc' | 'inReplyTo' | 'references'> & { wouldGoTo?: PracticeRecipients },
   opts?: { force?: boolean },
 ): Promise<EmailResult> {
   const config = await getEmailConfig()
@@ -218,11 +232,7 @@ export async function sendTestEmail(
   console.log('[EMAIL] Sending test email to:', config.testEmail)
 
   try {
-    return await dispatch(config.provider, {
-      ...options,
-      to: config.testEmail,
-      subject: `[TEST] ${options.subject}`,
-    }, config)
+    return await dispatch(config.provider, practiceMessage(options, config.testEmail), config)
   } catch (error) {
     console.error('[EMAIL] Test email send failed:', error)
     return {
@@ -230,6 +240,44 @@ export async function sendTestEmail(
       error: error instanceof Error ? error.message : 'Failed to send test email',
     }
   }
+}
+
+/**
+ * The practice copy itself: addressed to the practice inbox only, with no CC or
+ * thread headers whatever the caller passed in.
+ */
+export function practiceMessage(
+  options: Omit<EmailOptions, 'to'> & { wouldGoTo?: PracticeRecipients },
+  practiceAddress: string,
+): EmailOptions {
+  const banner = options.wouldGoTo ? practiceBanner(options.wouldGoTo) : ''
+  return {
+    to: practiceAddress,
+    subject: `[Practice] ${options.subject}`,
+    html: banner + options.html,
+    text: options.text,
+    attachments: options.attachments,
+  }
+}
+
+function practiceBanner({ to, cc }: PracticeRecipients): string {
+  const list = (emails: string[]) => emails.map(escapeHtml).join(', ')
+  const toLine = to.length ? list(to) : 'no recipient yet'
+  const ccLine = cc.length ? `<br>CC: ${list(cc)}` : ''
+  return (
+    '<div style="font-family:system-ui,sans-serif;max-width:600px;margin:0 auto 16px;padding:10px 14px;' +
+    'background:#FEF3C7;border:1px solid #F59E0B;border-radius:8px;color:#78350F;font-size:13px;line-height:1.5">' +
+    `<strong>Practice copy, sent only to you.</strong> The real email would go to: ${toLine}${ccLine}` +
+    '</div>'
+  )
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
 }
 
 /**

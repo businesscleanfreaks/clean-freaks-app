@@ -4,6 +4,8 @@ import { z } from 'zod'
 import { addDays, subDays, startOfDay } from 'date-fns'
 import { prisma } from '@/lib/db'
 import { requireAuth } from '@/lib/auth'
+import { businessNow } from '@/lib/business-time'
+import { carryVisitsForward } from '@/lib/carry-visits'
 import { logger } from '@/lib/logger'
 import { revalidateSchedulePages } from '@/lib/revalidate'
 import { triggerSystemRefresh } from '@/lib/cascading-updates'
@@ -67,7 +69,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
       return NextResponse.json({ error: 'This schedule interval has already been paused.' }, { status: 409 })
     }
 
-    const today = startOfDay(new Date())
+    const today = startOfDay(businessNow())
     const pauseFromLocal = startOfDay(parseDateOnly(pauseFrom)!)
     if (pauseFromLocal < today) {
       return NextResponse.json({ error: 'Pause start must be today or later.' }, { status: 400 })
@@ -125,6 +127,9 @@ export async function POST(request: Request, { params }: { params: { id: string 
             monthlyPattern: schedule.monthlyPattern,
             customDates: schedule.customDates,
             startDate: resumeStart,
+            // Week parity counts from the original series, or an every-two-
+            // weeks client comes back from a break on the wrong weeks.
+            cadenceAnchor: schedule.cadenceAnchor ?? schedule.startDate,
             endDate: existingEnd ?? null, // resume keeps the schedule's original end, if any
             defaultClientRate: schedule.defaultClientRate,
             defaultSubcontractorRate: schedule.defaultSubcontractorRate,
@@ -140,6 +145,11 @@ export async function POST(request: Request, { params }: { params: { id: string 
           },
         })
         resumeScheduleId = resume.id
+
+        // Visits after the break with one-off changes or skips carry on in
+        // the resumed interval (audit CF-04). Those during the break go with
+        // the break. See lib/carry-visits.ts.
+        await carryVisitsForward(tx, schedule.id, resume.id, resumeStart)
 
         if (carryForwardRecurringAddOns && schedule.recurringAddOnServices.length > 0) {
           await tx.addOnService.createMany({

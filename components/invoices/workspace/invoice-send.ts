@@ -63,6 +63,8 @@ export interface SendInvoiceResult {
   error?: string
   mismatch?: boolean
   findings?: InvoiceMismatchFinding[]
+  /** Set when the email went to the practice inbox instead of the client. */
+  practiceAddress?: string
 }
 
 /** Generate (host) the PDF, then send the invoice email. */
@@ -87,7 +89,11 @@ export async function sendInvoiceEmail(
   // this a send that never left could still be announced as delivered, which
   // is the same lie the SENT stamp used to tell.
   const heldWarning = data?.outcome === "HELD" ? "SENDING_DISABLED" : undefined
-  return { ok: true, warning: data?.warning || heldWarning || data?.safetyMode }
+  return {
+    ok: true,
+    warning: data?.warning || heldWarning || data?.safetyMode,
+    practiceAddress: data?.isTest ? data?.testEmail : undefined,
+  }
 }
 
 export interface BatchResult { sent: number; skipped: number; failed: number; needsReview: number }

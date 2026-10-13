@@ -184,7 +184,7 @@ export function EmailSettingsForm() {
   } else if (!enableSending) {
     status = { tone: "#B45309", bg: "#FFFBEB", border: "#FDE68A", icon: <AlertTriangle className="h-4 w-4" />, text: "Sending is paused — emails are logged but not delivered." }
   } else if (!allowReal) {
-    status = { tone: "#1D4ED8", bg: "#EFF6FF", border: "#BFDBFE", icon: <ShieldCheck className="h-4 w-4" />, text: "Test mode — only test emails send; client emails are held back." }
+    status = { tone: "#1D4ED8", bg: "#EFF6FF", border: "#BFDBFE", icon: <ShieldCheck className="h-4 w-4" />, text: "Practice mode: only practice copies go out, to the practice address. Client emails are held back." }
   } else {
     status = { tone: "#047857", bg: "#ECFDF5", border: "#A7F3D0", icon: <ShieldCheck className="h-4 w-4" />, text: `Live — sending via ${provider === "gmail" ? "Gmail" : "Resend"} as ${fromEmail || gmailUser || "your address"}.` }
   }
@@ -293,9 +293,9 @@ export function EmailSettingsForm() {
         <Card label="Sending">
           <div className="space-y-4">
             <div>
-              <label className={labelCls}>Test email address</label>
+              <label className={labelCls}>Practice address</label>
               <input className={inputCls} style={inputStyle} value={testEmail} onChange={(e) => setTestEmail(e.target.value)} placeholder="you@example.com" />
-              <p className="mt-1 text-[12px] text-zinc-500">Where the “Send test” button delivers.</p>
+              <p className="mt-1 text-[12px] text-zinc-500">Practice invoices go only here, never to a client or their CC.</p>
             </div>
 
             <div className="flex items-center justify-between gap-4 border-t pt-4" style={{ borderColor: BORDER }}>
@@ -309,7 +309,7 @@ export function EmailSettingsForm() {
             <div className="flex items-center justify-between gap-4 border-t pt-4" style={{ borderColor: BORDER }}>
               <div>
                 <p className="text-[14px] font-semibold text-slate-800">Send to real clients</p>
-                <p className="text-[12px] text-zinc-500">Safety lock. Off = only test emails go out; client invoices are held.</p>
+                <p className="text-[12px] text-zinc-500">Safety lock. Off = only practice copies go out; client invoices are held.</p>
               </div>
               <Switch checked={allowReal} onChange={setAllowReal} disabled={!enableSending} />
             </div>

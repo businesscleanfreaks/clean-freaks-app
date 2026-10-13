@@ -169,10 +169,12 @@ export async function POST(
 
     if (isActuallyTest) {
       try {
+        // Practice copy: only the practice inbox gets it. The client and their
+        // CC are listed on the copy, never addressed (audit CF-02).
         result = await sendTestEmail({
           subject,
           html: emailHtml,
-          cc: ccRecipients.length > 0 ? ccRecipients : undefined,
+          wouldGoTo: { to: toRecipients, cc: ccRecipients },
         })
       } catch {
         // If test email fails (e.g., no TEST_EMAIL configured), simulate success
@@ -244,7 +246,9 @@ export async function POST(
       heldReason: outcome === 'HELD' ? heldReason(emailConfig) : undefined,
       safetyMode: !realSendingOn ? 'FORCED_TEST' : 'NORMAL',
       warning: result.warning || undefined,
-      testEmail: isActuallyTest ? process.env.TEST_EMAIL : undefined,
+      // The address Settings → Email actually sends practice copies to, not
+      // the environment fallback, so the toast names the real inbox.
+      testEmail: isActuallyTest ? emailConfig.testEmail || undefined : undefined,
     })
   } catch (error) {
     logger.error('Error sending invoice email:', error)

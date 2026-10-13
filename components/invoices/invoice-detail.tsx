@@ -385,10 +385,10 @@ export function InvoiceDetail({ invoice, onDataChange }: InvoiceDetailProps) {
                 if (response.ok) {
                   const result = await response.json().catch(() => ({}))
                   const { showSuccess, showWarning, showInfo } = await import('@/lib/toast')
-                  if (result.safetyMode === 'FORCED_TEST' || result.warning === 'SENDING_DISABLED') {
-                    showWarning('Email was NOT sent to the client. Email safety mode is on; configure production email settings to send real invoices.')
+                  if (result.warning === 'SENDING_DISABLED') {
+                    showWarning('Not sent: sending is switched off in Settings → Email. The invoice is still a draft.')
                   } else if (result.isTest) {
-                    showInfo(`Test email sent to ${result.testEmail || 'your test address'}`)
+                    showInfo(`Real client emails are off, so only ${result.testEmail || 'your practice address'} got this. The client and their CC got nothing.`)
                   } else {
                     showSuccess('Invoice sent successfully!')
                     setStatus('SENT')

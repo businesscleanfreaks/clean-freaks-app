@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { LayoutWrapper } from "@/components/layout-wrapper"
+import { PracticeBanner } from "@/components/practice-banner"
 
 const hankenGrotesk = Hanken_Grotesk({
   subsets: ["latin"],
@@ -51,6 +52,7 @@ export default function RootLayout({
             </ErrorBoundary>
           </LayoutWrapper>
           <Toaster />
+          <PracticeBanner />
         </TooltipProvider>
       </body>
     </html>

@@ -9,6 +9,8 @@ import { regenerateJobsForSchedule } from '@/lib/regenerate-schedule-jobs'
 import { changeScheduleGoingForwardSchema } from '@/lib/validations'
 import { localDayForStorage, parseDateOnly, parseDateOnlyForStorage } from '@/lib/date-only'
 import { requireAuth } from '@/lib/auth'
+import { businessNow } from '@/lib/business-time'
+import { carryVisitsForward } from '@/lib/carry-visits'
 import { handleApiError } from '@/lib/api-error-handler'
 
 export async function POST(
@@ -67,7 +69,7 @@ export async function POST(
     const parsedNewStartDate = parseDateOnly(newScheduleData.startDate)!
     const newStartDate = startOfDay(parsedNewStartDate)
     const currentStartDate = startOfDay(parseDateOnly(existingSchedule.startDate)!)
-    const today = startOfDay(new Date())
+    const today = startOfDay(businessNow())
 
     if (newStartDate < today) {
       return NextResponse.json(
@@ -219,6 +221,11 @@ export async function POST(
         },
       })
 
+      // Visits from the change date on that must survive it (one-off
+      // changes, skips, invoiced or paid work) are handed to the new interval
+      // before either is rebuilt (audit CF-03, CF-04). See lib/carry-visits.ts.
+      const carriedVisits = await carryVisitsForward(tx, existingSchedule.id, newSchedule.id, persistedStartDate)
+
       await tx.client.update({
         where: { id: existingSchedule.location.client.id },
         data: {
@@ -247,6 +254,7 @@ export async function POST(
         updatedOldSchedule,
         newSchedule,
         carriedForwardRecurringAddOns,
+        carriedVisits,
       }
     })
 
@@ -273,6 +281,7 @@ export async function POST(
       oldScheduleEndDate: localDayForStorage(oldScheduleEndDate).toISOString(),
       newSchedule: result.newSchedule,
       carriedForwardRecurringAddOns: result.carriedForwardRecurringAddOns,
+      carriedVisits: result.carriedVisits,
       futureProtectedJobsCount,
       regenerationSummary: {
         oldSchedule: oldSummary,

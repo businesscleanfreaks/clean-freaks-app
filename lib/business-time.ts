@@ -42,6 +42,60 @@ export function formatBusinessDate(
   return date.toLocaleDateString("en-US", { ...options, timeZone: BUSINESS_TIME_ZONE })
 }
 
+const wallClock = new Intl.DateTimeFormat("en-US", {
+  timeZone: BUSINESS_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+})
+
+/**
+ * Right now, as Los Angeles wall-clock time, for working out what day or month
+ * it is in the business: "today", "this month", "is this visit in the past".
+ *
+ * The server runs on UTC, so `new Date()` with local getters, `startOfDay`,
+ * `startOfMonth` and friends answered in UTC: from 5 PM in Los Angeles (4 PM
+ * in winter) the app already thought it was tomorrow, and on the last evening
+ * of a month, next month. The Date returned here has LOCAL fields that read as
+ * Los Angeles time wherever the code runs, so those same helpers give the
+ * business's answer.
+ *
+ * It is not the real instant. Never store it or send it as a timestamp
+ * (createdAt, sentAt, a cron claim); use `new Date()` for those.
+ */
+export function businessNow(now: Date = new Date()): Date {
+  const parts = wallClock.formatToParts(now)
+  const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find(p => p.type === type)?.value)
+  return new Date(
+    part("year"),
+    part("month") - 1,
+    part("day"),
+    part("hour"),
+    part("minute"),
+    part("second"),
+    now.getMilliseconds(),
+  )
+}
+
+/**
+ * Today in Los Angeles, in the form service days are stored in: that calendar
+ * day at noon UTC (see lib/date-only.ts). Use it where the code would otherwise
+ * write `utcDateOnly(new Date())`.
+ */
+export function businessToday(now: Date = new Date()): Date {
+  const day = businessNow(now)
+  return new Date(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate(), 12, 0, 0))
+}
+
+/** Today in Los Angeles as "yyyy-MM-dd". */
+export function businessTodayKey(now: Date = new Date()): string {
+  return businessDayKey(now) as string
+}
+
 /** "yyyy-MM-dd" for a real moment, in the business's timezone. */
 export function businessDayKey(value: Date | string): string | null {
   const date = value instanceof Date ? value : new Date(value)

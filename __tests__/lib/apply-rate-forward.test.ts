@@ -73,6 +73,7 @@ beforeEach(() => {
       status: 'SCHEDULED',
       subcontractorPaid: false,
       vendorPaid: false,
+      overrides: [],
       invoiceLineItems: [draftLine],
     },
     {
@@ -80,6 +81,7 @@ beforeEach(() => {
       status: 'SCHEDULED',
       subcontractorPaid: false,
       vendorPaid: false,
+      overrides: [],
       invoiceLineItems: [sentLine],
     },
     {
@@ -87,6 +89,7 @@ beforeEach(() => {
       status: 'SCHEDULED',
       subcontractorPaid: true,
       vendorPaid: false,
+      overrides: [],
       invoiceLineItems: [],
     },
     {
@@ -94,6 +97,7 @@ beforeEach(() => {
       status: 'CANCELLED',
       subcontractorPaid: false,
       vendorPaid: false,
+      overrides: [],
       invoiceLineItems: [],
     },
   ])
@@ -130,10 +134,11 @@ describe('apply cleaner/rate changes going forward', () => {
         subcontractorId: 'sub-new',
       },
     })
-    expect(mocks.jobUpdateMany).toHaveBeenCalledWith({
-      where: { id: { in: ['job-current'] } },
-      data: { clientRate: 250, subcontractorRate: 140, subcontractorId: 'sub-new' },
-    })
+    // One update per field, so a later visit with its own value for that field
+    // can be left out of it (audit CF-03).
+    expect(mocks.jobUpdateMany).toHaveBeenCalledWith({ where: { id: { in: ['job-current'] } }, data: { clientRate: 250 } })
+    expect(mocks.jobUpdateMany).toHaveBeenCalledWith({ where: { id: { in: ['job-current'] } }, data: { subcontractorRate: 140 } })
+    expect(mocks.jobUpdateMany).toHaveBeenCalledWith({ where: { id: { in: ['job-current'] } }, data: { subcontractorId: 'sub-new' } })
     expect(mocks.invoiceLineItemFindMany).toHaveBeenCalledWith({
       where: {
         jobId: { in: ['job-current'] },

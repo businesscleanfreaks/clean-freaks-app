@@ -11,6 +11,9 @@ import { rateForwardRefusal } from '@/lib/rate-forward'
 
 export const dynamic = 'force-dynamic'
 
+/** Which one-off change keeps a visit out of each "apply to future" field. */
+const OVERRIDE_FOR = { clientRate: 'clientRate', subcontractorRate: 'cleanerRate', subcontractorId: 'cleaner' } as const
+
 const bodySchema = z.object({
   clientRate: z.number().min(0, 'Client rate must be non-negative').optional(),
   subcontractorRate: z.number().min(0, 'Cleaner rate must be non-negative').optional(),
@@ -107,6 +110,7 @@ export async function POST(
           status: true,
           subcontractorPaid: true,
           vendorPaid: true,
+          overrides: true,
           invoiceLineItems: { select: { invoice: { select: { status: true } } } },
         },
       })
@@ -135,13 +139,33 @@ export async function POST(
       }
 
       await tx.schedule.update({ where: { id: job.scheduleId! }, data: scheduleData })
-      await tx.job.updateMany({ where: { id: { in: updatableIds } }, data: jobData })
+
+      // A later visit with its own price or a substitute keeps it: this changes
+      // the schedule and the visits that follow it, not one-off changes (audit
+      // CF-03). The visit it was started from takes the new values and follows
+      // the schedule again for them.
+      const followers = (field: keyof typeof OVERRIDE_FOR) =>
+        seriesJobs
+          .filter(seriesJob => updatableIds.includes(seriesJob.id))
+          .filter(seriesJob => seriesJob.id === job.id || !seriesJob.overrides.includes(OVERRIDE_FOR[field]))
+          .map(seriesJob => seriesJob.id)
+      const appliedFields = (Object.keys(jobData) as Array<keyof typeof OVERRIDE_FOR>).filter(field => field in OVERRIDE_FOR)
+      for (const field of appliedFields) {
+        const ids = followers(field)
+        if (ids.length > 0) await tx.job.updateMany({ where: { id: { in: ids } }, data: { [field]: jobData[field] } })
+      }
+      const anchor = seriesJobs.find(seriesJob => seriesJob.id === job.id)
+      const cleared = appliedFields.map(field => OVERRIDE_FOR[field] as string)
+      if (anchor && anchor.overrides.some(o => cleared.includes(o))) {
+        await tx.job.update({ where: { id: job.id }, data: { overrides: anchor.overrides.filter(o => !cleared.includes(o)) } })
+      }
+      const repricedIds = updates.clientRate !== undefined ? followers('clientRate') : []
 
       const draftInvoiceIds = new Set<string>()
-      if (updates.clientRate !== undefined && updatableIds.length > 0) {
+      if (updates.clientRate !== undefined && repricedIds.length > 0) {
         const draftLineItems = await tx.invoiceLineItem.findMany({
           where: {
-            jobId: { in: updatableIds },
+            jobId: { in: repricedIds },
             addOnServiceId: null,
             invoice: { status: 'DRAFT' },
           },

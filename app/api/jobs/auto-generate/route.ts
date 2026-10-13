@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { ensureJobsForDateRange } from '@/lib/regenerate-schedule-jobs'
 import { logger } from '@/lib/logger'
+import { businessNow } from '@/lib/business-time'
 import { authorizeCron } from '@/lib/cron-auth'
 import { alertOperationalIssue } from '@/lib/error-alerting'
 
@@ -24,7 +25,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
   try {
-    const now = new Date()
+    const now = businessNow()
     const startDate = new Date(now.getFullYear(), now.getMonth(), 1)
     const endDate = new Date(now.getFullYear(), now.getMonth() + 3, 0, 23, 59, 59)
 
