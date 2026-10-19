@@ -7,6 +7,7 @@
 
 import nodemailer from 'nodemailer'
 import { getEmailConfig, type EmailConfig } from '@/lib/email-settings'
+import { sendingFromAddress } from '@/lib/email-from'
 import { isPracticeCopy } from '@/lib/practice-copy'
 
 export interface EmailOptions {
@@ -81,7 +82,7 @@ async function sendViaGmail(options: EmailOptions, config: EmailConfig): Promise
   const pass = config.gmailAppPassword
 
   if (!user || !pass) {
-    throw new Error('Gmail credentials not configured. Add a sending address and App Password in Settings → Email.')
+    throw new Error('Gmail credentials not configured. Add a sending address and App Password in Settings → Invoice delivery.')
   }
 
   const transporter = nodemailer.createTransport({
@@ -91,9 +92,7 @@ async function sendViaGmail(options: EmailOptions, config: EmailConfig): Promise
 
   // Prefer an explicit From address; otherwise reuse the auth user (mapping the
   // legacy admin@ login to the invoices@ alias for backwards compatibility).
-  const fromAddress =
-    config.fromEmail ||
-    (user === 'admin@thecleanfreaks.co' ? 'invoices@thecleanfreaks.co' : user)
+  const fromAddress = sendingFromAddress({ provider: 'gmail', fromEmail: config.fromEmail, gmailUser: user }) ?? user
   const fromName = config.fromName || 'Clean Freaks'
 
   const info = await transporter.sendMail({
@@ -124,10 +123,10 @@ async function sendViaResend(options: EmailOptions, config: EmailConfig): Promis
   const apiKey = config.resendApiKey
 
   if (!apiKey) {
-    throw new Error('Resend API key not configured. Add it in Settings → Email.')
+    throw new Error('Resend API key not configured. Add it in Settings → Invoice delivery.')
   }
   if (!config.fromEmail) {
-    throw new Error('A "From" email on your verified Resend domain is required. Set it in Settings → Email.')
+    throw new Error('A "From" email on your verified Resend domain is required. Set it in Settings → Invoice delivery.')
   }
 
   // Resend wants attachment bytes inline as base64.
@@ -215,7 +214,7 @@ export async function sendTestEmail(
   const config = await getEmailConfig()
 
   if (!config.testEmail) {
-    throw new Error('Test email address not set. Add one in Settings → Email.')
+    throw new Error('Test email address not set. Add one in Settings → Invoice delivery.')
   }
 
   // The Settings "Send test" passes force:true so credentials can be verified

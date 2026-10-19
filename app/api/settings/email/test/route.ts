@@ -16,7 +16,7 @@ export async function POST() {
         html: `<div style="font-family:system-ui,sans-serif;max-width:520px;margin:0 auto;padding:24px">
           <h2 style="color:#0D9488;margin:0 0 8px">✅ Email is working</h2>
           <p style="color:#334155;font-size:14px;line-height:1.6;margin:0">
-            This is a test from your Clean Freaks <strong>Settings → Email</strong> page.
+            This is a test from your Clean Freaks <strong>Settings → Invoice delivery</strong> page.
             If you received it, your sending credentials are valid.
           </p>
         </div>`,

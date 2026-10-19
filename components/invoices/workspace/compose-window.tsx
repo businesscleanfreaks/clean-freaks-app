@@ -26,6 +26,7 @@ import {
 import { formatMonthLabel, type WorkspaceInvoice } from "./use-workspace"
 import { ensureInvoiceId, sendInvoiceEmail } from "./invoice-send"
 import { SendLaterPopover } from "./send-later-popover"
+import { sendingFromAddress } from "@/lib/email-from"
 import {
   clearComposeDraft,
   loadComposeDraft,
@@ -96,7 +97,8 @@ export function ComposeWindow({
   const invoiceNumber = inv.existingInvoiceNumber || "Draft"
 
   const fromName: string = emailSettings?.fromName || "The Clean Freaks"
-  const fromEmail: string | null = emailSettings?.fromEmail || null
+  // The address sending will use: the From field, else the Gmail login.
+  const fromEmail: string | null = emailSettings ? sendingFromAddress(emailSettings) : null
 
   // Saved addresses for this client, for the Cc suggestions.
   const pool = useMemo(() => {
@@ -201,7 +203,11 @@ export function ComposeWindow({
       })
       setMessage(seeded || (tpl.message ? resolveTemplate(tpl.message, vars) : ""))
     }
-    setCc(parseEmails(clientData?.invoicingCcEmail || ""))
+    // The client's CC goes out with the invoice, so it is shown, not folded
+    // away behind the Cc button.
+    const defaultCc = parseEmails(clientData?.invoicingCcEmail || "")
+    setCc(defaultCc)
+    if (defaultCc.length > 0) setCcOpen(true)
     const def = clientData?.invoicingEmail || clientData?.communicationEmail || pool[0]
     setTo(def ? [def] : [])
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -349,8 +355,8 @@ export function ComposeWindow({
       if (r.warning === "SENDING_DISABLED") {
         // Held: nothing left at all, not even the practice copy.
         showError(isTest
-          ? "Practice copy not sent. Check the practice address and the sending switch in Settings → Email."
-          : "Not sent: sending is switched off in Settings → Email. The invoice is still a draft.")
+          ? "Practice copy not sent. Check the practice address and the sending switch in Settings → Invoice delivery."
+          : "Not sent: sending is switched off in Settings → Invoice delivery. The invoice is still a draft.")
       } else if (isTest) {
         showSuccess(`Practice copy sent to ${practiceInbox}. The client and their CC got nothing.`)
       } else if (r.warning === "FORCED_TEST") {
@@ -454,7 +460,7 @@ export function ComposeWindow({
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-[12px] font-semibold text-amber-800">
-                <AlertTriangle size={12} /> No send address set · Settings → Email
+                <AlertTriangle size={12} /> No send address set · Settings → Invoice delivery
               </span>
             )}
           </div>

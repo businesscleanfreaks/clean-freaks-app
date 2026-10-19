@@ -386,7 +386,7 @@ export function InvoiceDetail({ invoice, onDataChange }: InvoiceDetailProps) {
                   const result = await response.json().catch(() => ({}))
                   const { showSuccess, showWarning, showInfo } = await import('@/lib/toast')
                   if (result.warning === 'SENDING_DISABLED') {
-                    showWarning('Not sent: sending is switched off in Settings → Email. The invoice is still a draft.')
+                    showWarning('Not sent: sending is switched off in Settings → Invoice delivery. The invoice is still a draft.')
                   } else if (result.isTest) {
                     showInfo(`Real client emails are off, so only ${result.testEmail || 'your practice address'} got this. The client and their CC got nothing.`)
                   } else {
