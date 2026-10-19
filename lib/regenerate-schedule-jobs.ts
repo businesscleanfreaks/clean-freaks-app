@@ -823,6 +823,8 @@ export interface ScheduleChangeDiffRow {
   protectedJob: boolean
   /** Changed on its own (moved, substitute, own price...): kept by the change. */
   oneOff?: boolean
+  /** Skipped (cancelled): stays skipped through the change. */
+  skipped?: boolean
 }
 
 export interface ScheduleChangeDiffResult {
@@ -934,9 +936,18 @@ export async function diffScheduleChange(
         { invoiceLineItems: { some: { invoice: { status: { in: ['SENT', 'PAID'] } } } } },
       ],
     },
-    select: { date: true },
+    select: {
+      date: true,
+      status: true,
+      clientRate: true,
+      subcontractor: { select: { name: true } },
+      vendor: { select: { name: true } },
+    },
   })
-  const protectedSet = new Set(protectedJobs.map((j) => utcDateOnly(j.date).getTime()))
+  // A protected clean keeps its own facts, so the preview shows those, not the
+  // new plan's: a skipped clean is not about to be charged the new price.
+  const protectedByMs = new Map(protectedJobs.map((j) => [utcDateOnly(j.date).getTime(), j]))
+  const protectedSet = new Set(protectedByMs.keys())
 
   // Visits changed on their own are kept by the change, with their own facts
   // (audit CF-03), so the preview shows them as kept rather than rebuilt.
@@ -1007,7 +1018,18 @@ export async function diffScheduleChange(
       kind = 'added'
     }
     // Protected jobs are never removed/modified by regeneration.
-    if (isProtected && (kind === 'removed' || kind === 'modified')) kind = 'kept'
+    const own = protectedByMs.get(ms)
+    if (own) {
+      rows.push({
+        iso: isoOf(ms),
+        kind: 'kept',
+        cleaner: own.vendor?.name ?? own.subcontractor?.name ?? null,
+        clientRate: own.clientRate,
+        protectedJob: true,
+        ...(own.status === 'CANCELLED' ? { skipped: true } : {}),
+      })
+      continue
+    }
     rows.push({ iso: isoOf(ms), kind, cleaner, clientRate, protectedJob: isProtected })
   }
 

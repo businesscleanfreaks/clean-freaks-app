@@ -23,7 +23,7 @@ vi.mock('@/lib/auth', () => ({
 
 import { prisma } from '@/lib/db'
 import { resetDb } from './db-helpers'
-import { regenerateJobsForSchedule } from '@/lib/regenerate-schedule-jobs'
+import { diffScheduleChange, regenerateJobsForSchedule } from '@/lib/regenerate-schedule-jobs'
 import { PUT as putSchedule } from '@/app/api/schedules/[id]/route'
 import { POST as pauseSchedule } from '@/app/api/schedules/[id]/pause/route'
 import { POST as changeGoingForward } from '@/app/api/schedules/[id]/change-going-forward/route'
@@ -143,6 +143,20 @@ describe('the February test', () => {
     expect(await visitOn(s.location.id, '2026-02-18')).toBeNull()
     expect((await visitOn(s.location.id, '2026-02-19'))?.status).toBe('SCHEDULED')
     expect((await visitOn(s.location.id, '2026-02-04'))?.clientRate).toBe(150)
+  })
+
+  it('the preview shows the skip as skipped, at its own price, and the move as a one-off', async () => {
+    const s = await wednesdayClient()
+    await editVisit(s.location.id, '2026-02-11', { status: 'CANCELLED' })
+    await editVisit(s.location.id, '2026-02-18', { date: '2026-02-19' })
+
+    const diff = await diffScheduleChange(s.schedule.id, { startDate: '2026-02-01', defaultClientRate: 150 })
+    const row = (iso: string) => diff.rows.find(r => r.iso === iso)
+
+    expect(row('2026-02-11')).toMatchObject({ kind: 'kept', skipped: true, clientRate: 140, cleaner: 'Maggie' })
+    expect(row('2026-02-19')).toMatchObject({ kind: 'modified', oneOff: true, clientRate: 150 })
+    expect(row('2026-02-04')).toMatchObject({ kind: 'modified', clientRate: 150 })
+    expect(row('2026-02-04')?.skipped).toBeUndefined()
   })
 })
 

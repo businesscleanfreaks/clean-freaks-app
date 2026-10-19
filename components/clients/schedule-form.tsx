@@ -874,7 +874,7 @@ function ScheduleFormInner({
                 {futurePreview.futureProtectedJobsCount > 0 && (
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-amber-500" />
-                    <span className="text-gray-700">{futurePreview.futureProtectedJobsCount} invoiced/paid/draft future job{futurePreview.futureProtectedJobsCount === 1 ? '' : 's'} will stay on the old schedule</span>
+                    <span className="text-gray-700">{futurePreview.futureProtectedJobsCount} skipped, invoiced or paid clean{futurePreview.futureProtectedJobsCount === 1 ? '' : 's'} from then on will stay as {futurePreview.futureProtectedJobsCount === 1 ? 'it is' : 'they are'}</span>
                   </div>
                 )}
                 <div className="flex items-center gap-2">

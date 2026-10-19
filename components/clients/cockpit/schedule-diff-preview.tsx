@@ -1,6 +1,7 @@
 "use client"
 
 import { Fragment, useMemo } from "react"
+import { businessTodayKey } from "@/lib/business-time"
 
 // Mirrors lib/regenerate-schedule-jobs.ts ScheduleChangeDiffResult (kept local so
 // this client component never imports the prisma-backed server lib).
@@ -12,6 +13,7 @@ export interface DiffRow {
   clientRate: number | null
   protectedJob: boolean
   oneOff?: boolean
+  skipped?: boolean
 }
 export interface ScheduleDiff {
   rows: DiffRow[]
@@ -44,7 +46,8 @@ function fmtMoney(n: number | null): string {
  * exactly what the change does before applying it.
  */
 export function ScheduleDiffPreview({ diff }: { diff: ScheduleDiff | null | undefined }) {
-  const todayIso = new Date().toISOString().slice(0, 10)
+  // Los Angeles' today, not UTC's: in the evening UTC is already tomorrow.
+  const todayIso = businessTodayKey()
   const rows = diff?.rows || []
   const firstFutureIdx = useMemo(() => rows.findIndex((r) => r.iso >= todayIso), [rows, todayIso])
 
@@ -93,7 +96,11 @@ export function ScheduleDiffPreview({ diff }: { diff: ScheduleDiff | null | unde
                     one-off
                   </span>
                 )}
-                {r.protectedJob && (
+                {r.skipped ? (
+                  <span className="flex-shrink-0 rounded bg-zinc-100 px-1 text-[9px] font-semibold uppercase text-zinc-500" title="Skipped, and stays skipped">
+                    skipped
+                  </span>
+                ) : r.protectedJob && (
                   <span className="flex-shrink-0 rounded bg-zinc-100 px-1 text-[9px] font-semibold uppercase text-zinc-500" title="Invoiced/paid — won't change">
                     locked
                   </span>
