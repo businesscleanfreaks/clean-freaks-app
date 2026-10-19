@@ -853,10 +853,18 @@ function ScheduleFormInner({
                 <>
               <div className="space-y-1.5 text-sm">
                 <div className="text-gray-700">
-                  The current schedule will end on{' '}
-                  <span className="font-medium">
-                    {new Date(futurePreview.oldScheduleEndDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                  </span>.
+                  {/* No end date when the change starts on the plan's first
+                      day: the plan is updated in place rather than split. */}
+                  {futurePreview.oldScheduleEndDate ? (
+                    <>
+                      The current schedule will end on{' '}
+                      <span className="font-medium">
+                        {new Date(futurePreview.oldScheduleEndDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                      </span>.
+                    </>
+                  ) : (
+                    'This plan changes from its first day, so it is updated rather than split.'
+                  )}
                 </div>
                 {futurePreview.futureOldJobsRemoved > 0 && (
                   <div className="flex items-center gap-2">
