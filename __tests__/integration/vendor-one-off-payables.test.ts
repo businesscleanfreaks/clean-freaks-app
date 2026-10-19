@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
+import { businessTodayKey } from '@/lib/business-time'
 
 vi.mock('next/cache', () => ({ revalidatePath: () => {}, revalidateTag: () => {} }))
 vi.mock('@/lib/auth', () => ({
@@ -20,10 +21,9 @@ afterAll(async () => {
   await prisma.$disconnect()
 })
 
-function isoToday() {
-  const today = new Date()
-  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-}
+// Today in Los Angeles, as cleaner pay counts it. The machine's own date is a
+// day ahead every evening in LA, and a visit dated tomorrow is not owed yet.
+const isoToday = () => businessTodayKey()
 
 const jsonReq = (url: string, method: 'POST', body: unknown) =>
   new Request(url, {

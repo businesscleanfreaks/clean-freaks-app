@@ -5,6 +5,7 @@ import { createJobSchema } from '@/lib/validations'
 import { handleApiError, createErrorResponse } from '@/lib/api-error-handler'
 import { cascadeJobUpdate } from '@/lib/cascading-updates'
 import { requireAuth } from '@/lib/auth'
+import { parseDateOnlyForStorage } from '@/lib/date-only'
 
 export async function POST(request: Request) {
   try {
@@ -47,7 +48,8 @@ export async function POST(request: Request) {
         subcontractorId: vendorId ? null : (subcontractorId || null),
         vendorId: vendorId || null,
         scheduleId: scheduleId || null, // Link to schedule if provided (for flat rate billing)
-        date: new Date(date + 'T12:00:00'),
+        // Noon UTC, how every visit day is stored, whatever the server's zone.
+        date: parseDateOnlyForStorage(date)!,
         startTime: startTime || null,
         startWindowBegin: startWindowBegin || null,
         startWindowEnd: startWindowEnd || null,

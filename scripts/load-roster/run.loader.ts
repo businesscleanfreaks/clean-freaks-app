@@ -32,6 +32,8 @@ import { POST as changeGoingForward } from '@/app/api/schedules/[id]/change-goin
 import { PUT as putSchedule, DELETE as deleteSchedule } from '@/app/api/schedules/[id]/route'
 import { DELETE as deleteVendor } from '@/app/api/vendors/[id]/route'
 import { DELETE as deleteAddOn } from '@/app/api/add-on-services/[id]/route'
+import { PUT as putJob } from '@/app/api/jobs/[id]/route'
+import { businessTodayKey } from '@/lib/business-time'
 
 type Days = number[]
 interface ScheduleSpec {
@@ -74,12 +76,18 @@ interface Spec {
   stops: Array<{ client: string }>
   removeSchedules: Array<{ client: string; location: string }>
   deleteVendors: string[]
+  /** When the changes take effect: the month the roster describes. Defaults to today. */
+  changesEffective?: string
+  visitEdits?: Array<{ client: string; date: string; remove?: boolean; set?: { cleaner?: string; clientRate?: number; cleanerRate?: number } }>
 }
 
 const spec: Spec = JSON.parse(readFileSync(process.env.ROSTER_SPEC ?? '', 'utf8'))
 const APPLY = process.env.ROSTER_APPLY === '1'
 const dbUser = decodeURIComponent(new URL(process.env.DATABASE_URL ?? 'postgres://x@x/x').username)
-const PRACTICE = dbUser.includes('zzflhgptpiruvrmzefws')
+const dbHost = new URL(process.env.DATABASE_URL ?? 'postgres://x@x/x').hostname
+// A local database (a rehearsal copy on this machine) is treated like the
+// practice copy: undeliverable emails, no ROSTER_TARGET needed.
+const PRACTICE = dbUser.includes('zzflhgptpiruvrmzefws') || dbHost === 'localhost' || dbHost === '127.0.0.1'
 const noon = (ymd: string) => new Date(`${ymd}T12:00:00.000Z`)
 const iso = (d: Date) => d.toISOString().slice(0, 10)
 const log: string[] = []
@@ -216,6 +224,10 @@ describe('roster load', () => {
       const found = await prisma.client.findFirst({ where: { name: r.from } })
       say(`  - "${r.from}" -> "${r.to}": ${found ? 'rename' : 'not found (already renamed?)'}`)
       if (APPLY && found) await prisma.client.update({ where: { id: found.id }, data: { name: r.to } })
+      // A location named after the client carries the same name and spelling.
+      const locations = await prisma.location.findMany({ where: { name: r.from } })
+      if (locations.length) say(`    and ${locations.length} location(s) with that name`)
+      if (APPLY) for (const l of locations) await prisma.location.update({ where: { id: l.id }, data: { name: r.to } })
     }
     for (const p of spec.payMethods) {
       const found = await prisma.client.findFirst({ where: { name: { in: knownAs(p.client) } } })
@@ -253,7 +265,18 @@ describe('roster load', () => {
       }
     }
 
-    say(`\n5. Changes going forward from ${spec.today}`)
+    // Changes take effect from the start of the month the roster describes, so
+    // the whole month is on the new terms, as Josh billed and paid it. The app
+    // only changes a schedule from today on, so for a past date the change
+    // route runs with its clock set to that day: the same code, as of then.
+    const effective = spec.changesEffective ?? spec.today
+    const asOf = async <T>(day: string, run: () => Promise<T>): Promise<T> => {
+      if (day >= businessTodayKey()) return run()
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date(`${day}T19:00:00.000Z`)) // noon in Los Angeles
+      try { return await run() } finally { vi.useRealTimers() }
+    }
+    say(`\n5. Changes going forward from ${effective}`)
     for (const ch of spec.changes) {
       const [current] = await activeSchedules(ch.client, ch.location)
       const s = ch.set
@@ -263,7 +286,7 @@ describe('roster load', () => {
         daysOfWeek: s.days ? JSON.stringify(s.days) : current.daysOfWeek,
         monthlyPattern: current.monthlyPattern,
         customDates: current.customDates,
-        startDate: spec.today,
+        startDate: effective,
         endDate: current.endDate ? iso(current.endDate) : null,
         defaultClientRate: (s.clientRate as number) ?? current.defaultClientRate,
         defaultSubcontractorRate: (s.cleanerRate as number) ?? current.defaultSubcontractorRate,
@@ -279,7 +302,7 @@ describe('roster load', () => {
       const what = Object.entries(s).map(([k, v]) => `${k}=${Array.isArray(v) ? v.join('/') : v}`).join(', ')
       say(`  - ${ch.client}${ch.location ? ` · ${ch.location}` : ''}: ${what}`)
       if (!APPLY) continue
-      const res = await changeGoingForward(req(body), { params: { id: current.id } })
+      const res = await asOf(effective, () => changeGoingForward(req(body), { params: { id: current.id } }))
       const json = await res.json()
       expect(res.status, `${ch.client}: ${JSON.stringify(json).slice(0, 300)}`).toBe(200)
       for (const a of ch.addOns ?? []) {
@@ -336,6 +359,23 @@ describe('roster load', () => {
       }
     }
 
+    say('\n8b. Single visits')
+    for (const v of spec.visitEdits ?? []) {
+      const visit = await prisma.job.findFirst({ where: { date: noon(v.date), location: { client: { name: { in: knownAs(v.client) } } } } })
+      if (!visit) { say(`  - ${v.client} ${v.date}: no visit that day`); continue }
+      if (v.remove) { await removeVisits({ id: visit.id }, `${v.client} ${v.date}`); continue }
+      const body = {
+        ...(v.set?.cleaner ? { subcontractorId: await cleanerId(v.set.cleaner) } : {}),
+        ...(v.set?.clientRate !== undefined ? { clientRate: v.set.clientRate } : {}),
+        ...(v.set?.cleanerRate !== undefined ? { subcontractorRate: v.set.cleanerRate } : {}),
+      }
+      say(`  - ${v.client} ${v.date}: ${JSON.stringify(v.set)}`)
+      if (APPLY) {
+        const res = await putJob(req(body, 'PUT'), { params: Promise.resolve({ id: visit.id }) })
+        expect(res.status, `${v.client} ${v.date}`).toBe(200)
+      }
+    }
+
     say('\n9. Schedules that were never real')
     for (const r of spec.removeSchedules) {
       const schedules = await prisma.schedule.findMany({ where: { location: { name: r.location, client: { name: r.client } } } })
@@ -347,6 +387,18 @@ describe('roster load', () => {
         say(`    could not delete outright (${(await res.json()).error}); stopping it and removing its visits instead`)
         await putSchedule(req({ isActive: false }, 'PUT'), { params: { id: s.id } })
         await removeVisits({ scheduleId: s.id }, 'its visits')
+      }
+      // The place itself was never real either: once nothing runs there, it
+      // goes with any loose visits left on it (a test visit at 1440 "Main off").
+      const location = await prisma.location.findFirst({
+        where: { name: r.location, client: { name: r.client } },
+        include: { _count: { select: { schedules: true } } },
+      })
+      if (location && (location._count.schedules === 0 || !APPLY)) {
+        await removeVisits({ locationId: location.id }, 'loose visits at the location')
+        const left = await prisma.job.count({ where: { locationId: location.id } })
+        say(`    location: ${left === 0 || !APPLY ? 'remove' : `kept (${left} visit(s) on sent or paid invoices)`}`)
+        if (APPLY && left === 0) await prisma.location.delete({ where: { id: location.id } })
       }
     }
 

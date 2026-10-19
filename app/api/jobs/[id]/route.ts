@@ -11,6 +11,7 @@ import { jobChangeBlockedReason } from '@/lib/job-mutation-guard'
 import { removeJobsFromDraftInvoices, restoredJobFields } from '@/lib/job-cancellation'
 import { requireAuth } from '@/lib/auth'
 import { overridesAfterEdit, type VisitFacts } from '@/lib/visit-overrides'
+import { parseDateOnlyForStorage } from '@/lib/date-only'
 
 async function recalculateDraftInvoiceTotal(invoiceId: string, tx: any) {
   const lineItems = await tx.invoiceLineItem.findMany({
@@ -151,7 +152,9 @@ export async function PUT(
 
       // Handle excluded dates and conflict detection for recurring jobs being rescheduled
       if (date !== undefined && currentJob.scheduleId) {
-        const newDate = new Date(date + 'T12:00:00')
+        // Noon UTC, how every visit day is stored. `date + 'T12:00:00'` was
+        // noon in the SERVER's zone, a different instant anywhere but UTC.
+        const newDate = parseDateOnlyForStorage(date)!
         const originalDate = new Date(currentJob.date)
         const originalDateStr = originalDate.toISOString().split('T')[0]
 
@@ -232,7 +235,7 @@ export async function PUT(
           updateData.vendorPaid = false
         }
       }
-      if (date !== undefined) updateData.date = new Date(date + 'T12:00:00')
+      if (date !== undefined) updateData.date = parseDateOnlyForStorage(date)!
       if (startTime !== undefined) updateData.startTime = startTime || null
       if (startWindowBegin !== undefined) updateData.startWindowBegin = startWindowBegin || null
       if (startWindowEnd !== undefined) updateData.startWindowEnd = startWindowEnd || null
@@ -386,11 +389,11 @@ export async function PUT(
       // invoice total. The rule lives in lib/draft-invoice-lines.ts.
       const rateChanged =
         clientRate !== undefined && clientRate !== currentJob.clientRate
-      // Compared exactly as the route WRITES it (line above: `date + 'T12:00:00'`),
+      // Compared exactly as the route WRITES it (parseDateOnlyForStorage above),
       // so a re-submitted identical day does not read as a change.
       const dateChanged =
         date !== undefined &&
-        new Date(date + 'T12:00:00').getTime() !== currentJob.date.getTime()
+        parseDateOnlyForStorage(date)!.getTime() !== currentJob.date.getTime()
 
       if (rateChanged || dateChanged) {
         const draftLineItems = await tx.invoiceLineItem.findMany({
