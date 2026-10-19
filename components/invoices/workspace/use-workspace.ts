@@ -129,10 +129,12 @@ export interface UseWorkspaceOptions {
   initialMonth?: string
   /** Open focused on this existing invoice (used by /invoices/[id]). */
   focusInvoiceId?: string
+  /** Open focused on this not-yet-invoiced row (Review on the invoice list). */
+  focusCandidateId?: string
 }
 
 export function useWorkspace(options: UseWorkspaceOptions = {}) {
-  const { initialMonth, focusInvoiceId } = options
+  const { initialMonth, focusInvoiceId, focusCandidateId } = options
   const [month, setMonth] = useState(() => initialMonth || format(new Date(), "yyyy-MM"))
 
   // The initialiser above runs once. Moving between invoices client-side keeps
@@ -265,10 +267,11 @@ export function useWorkspace(options: UseWorkspaceOptions = {}) {
   )
 
   // When opened for a specific invoice, select its row once the list arrives.
-  const focusRow = useMemo(
-    () => (focusInvoiceId ? invoices.find((i) => i.existingInvoiceId === focusInvoiceId) ?? null : null),
-    [invoices, focusInvoiceId],
-  )
+  const focusRow = useMemo(() => {
+    if (focusInvoiceId) return invoices.find((i) => i.existingInvoiceId === focusInvoiceId) ?? null
+    if (focusCandidateId) return invoices.find((i) => i.candidateId === focusCandidateId) ?? null
+    return null
+  }, [invoices, focusInvoiceId, focusCandidateId])
 
   useEffect(() => {
     if (focusRow) setSelectedId(focusRow.candidateId)

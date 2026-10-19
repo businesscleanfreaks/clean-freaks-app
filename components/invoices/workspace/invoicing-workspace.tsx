@@ -42,14 +42,16 @@ const STATUS_DOT: Record<string, string> = { "Not sent": "#F59E0B", Sent: "#0EA5
 export function InvoicingWorkspace({
   initialMonth,
   focusInvoiceId,
+  focusCandidateId,
   onFocusUnavailable,
 }: {
   initialMonth?: string
   focusInvoiceId?: string
+  focusCandidateId?: string
   /** Called when the focused invoice has no row in this month's workspace. */
   onFocusUnavailable?: () => void
 } = {}) {
-  const ws = useWorkspace({ initialMonth, focusInvoiceId })
+  const ws = useWorkspace({ initialMonth, focusInvoiceId, focusCandidateId })
 
   // Never silently show a different invoice than the one that was opened.
   useEffect(() => {

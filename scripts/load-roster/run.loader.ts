@@ -88,6 +88,13 @@ const dbHost = new URL(process.env.DATABASE_URL ?? 'postgres://x@x/x').hostname
 // A local database (a rehearsal copy on this machine) is treated like the
 // practice copy: undeliverable emails, no ROSTER_TARGET needed.
 const PRACTICE = dbUser.includes('zzflhgptpiruvrmzefws') || dbHost === 'localhost' || dbHost === '127.0.0.1'
+// The routes' transactions are a handful of queries, done in milliseconds next
+// to the database. Run from far away, each query is a long round trip and the
+// 5 second default runs out (a change going forward failed at 5.3s), so the
+// loader allows more time. The app itself is unchanged.
+const transaction = prisma.$transaction.bind(prisma) as (...args: unknown[]) => Promise<unknown>
+;(prisma as unknown as { $transaction: unknown }).$transaction = (arg: unknown, opts?: object) =>
+  typeof arg === 'function' ? transaction(arg, { maxWait: 20_000, timeout: 60_000, ...opts }) : transaction(arg, opts)
 const noon = (ymd: string) => new Date(`${ymd}T12:00:00.000Z`)
 const iso = (d: Date) => d.toISOString().slice(0, 10)
 const log: string[] = []
@@ -300,6 +307,21 @@ describe('roster load', () => {
         carryForwardRecurringAddOns: !noCarryForward.has(ch.client),
       }
       const what = Object.entries(s).map(([k, v]) => `${k}=${Array.isArray(v) ? v.join('/') : v}`).join(', ')
+      // A run that stopped partway leaves some changes made: the current
+      // interval then already starts on the change date with the new terms.
+      if (iso(current.startDate) === effective) {
+        const days = (v: string | null) => JSON.stringify(v ? JSON.parse(v) : null)
+        const same = days(body.daysOfWeek) === days(current.daysOfWeek)
+          && body.defaultClientRate === current.defaultClientRate
+          && body.defaultSubcontractorRate === current.defaultSubcontractorRate
+          && body.subcontractorPayType === current.subcontractorPayType
+          && body.subcontractorId === current.subcontractorId
+          && body.startWindowBegin === current.startWindowBegin
+          && body.startWindowEnd === current.startWindowEnd
+        if (!same) throw new Error(`${ch.client}: an interval already starts ${effective} with other terms`)
+        say(`  - ${ch.client}${ch.location ? ` · ${ch.location}` : ''}: already changed, skipped`)
+        continue
+      }
       say(`  - ${ch.client}${ch.location ? ` · ${ch.location}` : ''}: ${what}`)
       if (!APPLY) continue
       const res = await asOf(effective, () => changeGoingForward(req(body), { params: { id: current.id } }))

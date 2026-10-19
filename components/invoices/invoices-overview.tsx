@@ -283,7 +283,8 @@ export function InvoicesOverview() {
   const [checked, setChecked] = useState<Set<string>>(new Set())
   /** A stored invoice has its own page; a pending one is reviewed in the workspace. */
   const openRow = (row: LedgerRow) => {
-    if (isPendingRow(row)) router.push("/invoices/workspace")
+    // The workspace opens on the row clicked, not the first in its queue.
+    if (isPendingRow(row)) router.push(`/invoices/workspace?month=${period}&candidate=${encodeURIComponent(row.candidateId)}`)
     else router.push(`/invoices/${row.id}`)
   }
 
@@ -342,7 +343,7 @@ export function InvoicesOverview() {
           {toSendCount > 0 && (
             <button
               type="button"
-              onClick={() => router.push("/invoices/workspace")}
+              onClick={() => router.push(`/invoices/workspace?month=${period}`)}
               className="inline-flex items-center gap-1.5 rounded-[9px] bg-[#0f5a36] px-3.5 py-[9px] text-[12.5px] font-bold text-white shadow-[0_2px_6px_rgba(15,90,54,.26)] transition-colors hover:bg-[#0d4c2e]"
             >
               <Play className="h-3 w-3 fill-current" />

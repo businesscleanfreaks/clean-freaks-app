@@ -83,11 +83,48 @@ export async function GET(request: NextRequest) {
     }>()
     const seenSchedules = new Set<string>()
 
+    // A change going forward (or a split) ends one interval and starts the
+    // next: the same client carrying on, not a first clean. An interval counts
+    // as a continuation when an earlier one at the same place ended within a
+    // week of its start.
+    const recentStarts = new Map<string, { locationId: string; startDate: Date }>()
+    for (const job of jobs) {
+      if (!job.schedule) continue
+      const daysFromStart = differenceInCalendarDays(job.date, job.schedule.startDate)
+      if (daysFromStart >= 0 && daysFromStart <= 14) {
+        recentStarts.set(job.schedule.id, { locationId: job.location.id, startDate: job.schedule.startDate })
+      }
+    }
+    const continued = new Set<string>()
+    if (recentStarts.size > 0) {
+      const earlier = await prisma.schedule.findMany({
+        where: {
+          locationId: { in: Array.from(new Set(Array.from(recentStarts.values(), (s) => s.locationId))) },
+          endDate: { not: null },
+        },
+        select: { id: true, locationId: true, endDate: true },
+      })
+      for (const [scheduleId, s] of Array.from(recentStarts)) {
+        const follows = earlier.some((e) => {
+          if (e.id === scheduleId || e.locationId !== s.locationId || !e.endDate) return false
+          const gap = differenceInCalendarDays(s.startDate, e.endDate)
+          return gap >= 0 && gap <= 7
+        })
+        if (follows) continued.add(scheduleId)
+      }
+    }
+
     for (const job of jobs) {
       const daysFromStart = job.schedule
         ? differenceInCalendarDays(job.date, job.schedule.startDate)
         : Number.POSITIVE_INFINITY
-      const isFirstClean = Boolean(job.scheduleId && !seenSchedules.has(job.scheduleId) && daysFromStart >= 0 && daysFromStart <= 14)
+      const isFirstClean = Boolean(
+        job.scheduleId
+        && !seenSchedules.has(job.scheduleId)
+        && !continued.has(job.scheduleId)
+        && daysFromStart >= 0
+        && daysFromStart <= 14,
+      )
       if (job.scheduleId) seenSchedules.add(job.scheduleId)
       if (!job.isTrial && !isFirstClean) continue
 
@@ -116,8 +153,8 @@ export async function GET(request: NextRequest) {
       date: item.date.toISOString(),
       kind: item.isTrial ? "TRIAL" : "FIRST_CLEAN",
       detail: item.locationIds.size > 1
-        ? `${item.locationIds.size} locations starting ${format(item.date, "EEEE")}`
-        : `${item.isTrial ? "Trial" : "First clean"} ${format(item.date, "EEEE")}`,
+        ? `${item.locationIds.size} locations starting ${format(item.date, "EEEE, MMM d")}`
+        : `${item.isTrial ? "Trial" : "First clean"} ${format(item.date, "EEEE, MMM d")}`,
     }))
 
     const manualCharges = jobs

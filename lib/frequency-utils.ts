@@ -112,7 +112,11 @@ export function formatFrequency(frequency: string, daysOfWeek?: string, monthlyP
     try {
       const pattern = JSON.parse(monthlyPattern)
       if (pattern.type === 'FIXED_DATES') {
-        const formatDate = (d: number) => d === 1 ? '1st' : d === 2 ? '2nd' : d === 3 ? '3rd' : `${d}th`
+        // 1st, 2nd, 3rd, 11th-13th, 21st, 22nd, 23rd, 31st
+        const formatDate = (d: number) => {
+          if (d % 100 >= 11 && d % 100 <= 13) return `${d}th`
+          return `${d}${({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[d % 10] ?? 'th'}`
+        }
         return `2x Monthly: ${formatDate(pattern.dates[0])} & ${formatDate(pattern.dates[1])}`
       } else if (pattern.type === 'NTH_WEEKDAY') {
         const weekStr = pattern.weeks.map(formatWeekOrdinal).join(' & ')
