@@ -20,6 +20,7 @@ import { logger } from "@/lib/logger"
 import { showError, showSuccess, showApiError } from "@/lib/toast"
 import { createScheduleSchema, updateScheduleSchema } from "@/lib/validations"
 import { dateInputValue as formatDateForInput } from "@/lib/date-only"
+import { businessTodayKey } from "@/lib/business-time"
 import { ScheduleDiffPreview, type ScheduleDiff } from "./cockpit/schedule-diff-preview"
 
 // Plain-language date for the "when does this change start" messaging.
@@ -188,13 +189,17 @@ export function ScheduleForm({
   )
 }
 
-function getDefaultStartDate(mode: ScheduleFormMode, schedule?: ScheduleRecord, futureStartDate?: string | Date) {
+export function getDefaultStartDate(mode: ScheduleFormMode, schedule?: ScheduleRecord, futureStartDate?: string | Date) {
   if (mode === 'future') {
     // A "going forward" change can't start in the past — the server requires
-    // today or later. If opened from a past/completed clean, default to today.
-    const todayStr = formatDateForInput(new Date())
-    const wanted = formatDateForInput(futureStartDate || new Date())
-    return wanted < todayStr ? todayStr : wanted
+    // today (Los Angeles) or later — nor before the plan it changes: a plan
+    // that starts in February can't change from October. So the earliest is
+    // the later of the two, and a past/completed clean opens on it.
+    const todayStr = businessTodayKey()
+    const planStart = schedule?.startDate ? formatDateForInput(schedule.startDate) : todayStr
+    const earliest = planStart > todayStr ? planStart : todayStr
+    const wanted = futureStartDate ? formatDateForInput(futureStartDate) : earliest
+    return wanted < earliest ? earliest : wanted
   }
   if (schedule?.startDate) {
     return formatDateForInput(schedule.startDate)
@@ -855,8 +860,8 @@ function ScheduleFormInner({
                 </div>
                 {futurePreview.futureOldJobsRemoved > 0 && (
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-red-500" />
-                    <span className="text-gray-700">{futurePreview.futureOldJobsRemoved} old future job{futurePreview.futureOldJobsRemoved === 1 ? '' : 's'} will be removed from the current rule</span>
+                    <span className="w-2 h-2 rounded-full bg-amber-500" />
+                    <span className="text-gray-700">{futurePreview.futureOldJobsRemoved} future clean{futurePreview.futureOldJobsRemoved === 1 ? '' : 's'} from then on will be rebuilt on the new plan</span>
                   </div>
                 )}
                 {futurePreview.futureJobsToCreate > 0 && (
