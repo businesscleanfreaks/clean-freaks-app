@@ -1,0 +1,370 @@
+/**
+ * Bring the app in line with Josh's client roster, one change at a time,
+ * through the app's own routes and rebuild code (not raw SQL), so the result
+ * is what the screens would have produced.
+ *
+ *   ROSTER_SPEC=<spec.json> DATABASE_URL=<practice> \
+ *     npx vitest run --config vitest.loader.config.ts            # look only
+ *   ... ROSTER_APPLY=1 npx vitest run --config vitest.loader.config.ts   # do it
+ *
+ * The spec (clients, contacts, prices) stays outside the repository: it holds
+ * client contact details. Runs ONLY against the practice copy unless
+ * ROSTER_TARGET=live is set. On the practice copy, client emails are written
+ * as undeliverable practice.invalid addresses, as the practice scrub does.
+ *
+ * Run as a vitest file because the routes it calls ask for a signed-in user;
+ * here that check is stubbed, the same way the integration tests do it.
+ */
+import { describe, it, expect, vi } from 'vitest'
+
+vi.mock('@/lib/auth', () => ({
+  requireAuth: async () => ({ id: 'roster-loader', email: 'roster-loader@practice.invalid', name: 'Roster loader' }),
+}))
+vi.mock('next/cache', () => ({ revalidatePath: () => {}, revalidateTag: () => {} }))
+
+import { readFileSync } from 'fs'
+import { prisma } from '@/lib/db'
+import { ensureJobsForDateRange, regenerateJobsForSchedule } from '@/lib/regenerate-schedule-jobs'
+import { calculateScheduleDates } from '@/lib/schedule-dates'
+import { removeJobsFromDraftInvoices } from '@/lib/job-cancellation'
+import { hasFinalInvoice } from '@/lib/invoice-status'
+import { POST as changeGoingForward } from '@/app/api/schedules/[id]/change-going-forward/route'
+import { PUT as putSchedule, DELETE as deleteSchedule } from '@/app/api/schedules/[id]/route'
+import { DELETE as deleteVendor } from '@/app/api/vendors/[id]/route'
+import { DELETE as deleteAddOn } from '@/app/api/add-on-services/[id]/route'
+
+type Days = number[]
+interface ScheduleSpec {
+  frequency: string
+  days?: Days
+  monthlyPattern?: Record<string, unknown>
+  begin: string
+  end: string
+  start: string
+  endDate?: string
+  clientRate: number
+  clientPayType: 'FLAT_RATE' | 'PER_CLEAN'
+  cleaner: string
+  cleanerRate: number
+  cleanerPayType: 'FLAT_RATE' | 'PER_CLEAN'
+  addOns?: AddOnSpec[]
+}
+interface AddOnSpec { description: string; clientRate: number; cleanerRate: number; frequency: string }
+interface ClientSpec {
+  name: string
+  billingType: 'FLAT_RATE' | 'PER_CLEAN'
+  cleanerPayType: 'FLAT_RATE' | 'PER_CLEAN'
+  startDate: string
+  payMethod: string | null
+  contact: { name: string; email: string | null; phone: string | null } | null
+  notes?: string
+  locations: Array<{ name: string; address: string; schedules: ScheduleSpec[] }>
+}
+interface Spec {
+  today: string
+  historyFrom: string
+  newCleaners: Array<{ name: string; notes?: string }>
+  newClients: ClientSpec[]
+  renames: Array<{ from: string; to: string }>
+  payMethods: Array<{ client: string; payMethod: string; note?: string }>
+  removeAddOns: Array<{ client: string; clientRate: number }>
+  changes: Array<{ client: string; location?: string; set: Record<string, unknown>; addOns?: AddOnSpec[] }>
+  cadenceShifts: Array<{ client: string; clientRate: number; anchor: string; from: string }>
+  ends: Array<{ client: string; endDate: string }>
+  stops: Array<{ client: string }>
+  removeSchedules: Array<{ client: string; location: string }>
+  deleteVendors: string[]
+}
+
+const spec: Spec = JSON.parse(readFileSync(process.env.ROSTER_SPEC ?? '', 'utf8'))
+const APPLY = process.env.ROSTER_APPLY === '1'
+const dbUser = decodeURIComponent(new URL(process.env.DATABASE_URL ?? 'postgres://x@x/x').username)
+const PRACTICE = dbUser.includes('zzflhgptpiruvrmzefws')
+const noon = (ymd: string) => new Date(`${ymd}T12:00:00.000Z`)
+const iso = (d: Date) => d.toISOString().slice(0, 10)
+const log: string[] = []
+const say = (line: string) => { log.push(line); console.log(line) }
+const req = (body: unknown, method = 'POST') =>
+  new Request('http://loader/api', { method, body: body === undefined ? undefined : JSON.stringify(body) })
+
+async function cleanerId(name: string): Promise<string> {
+  const found = await prisma.subcontractor.findFirst({ where: { name: { equals: name, mode: 'insensitive' } } })
+  if (found) return found.id
+  // A look-only run adds no one, so a cleaner this spec adds is not there yet.
+  if (!APPLY && spec.newCleaners.some(c => c.name.toLowerCase() === name.toLowerCase())) return `(new) ${name}`
+  throw new Error(`No cleaner called "${name}"`)
+}
+
+async function activeSchedules(client: string, location?: string) {
+  const all = await prisma.schedule.findMany({
+    where: {
+      isActive: true,
+      location: { client: { name: { in: knownAs(client) } }, ...(location ? { name: location } : {}) },
+      OR: [{ endDate: null }, { endDate: { gte: noon(spec.today) } }],
+    },
+    include: { location: { include: { client: true } }, recurringAddOnServices: true },
+    orderBy: { startDate: 'desc' },
+  })
+  if (all.length === 0) throw new Error(`No running schedule for ${client}${location ? ` · ${location}` : ''}`)
+  return all
+}
+
+/** Visits that can be removed: nothing paid, not on a sent or paid invoice. */
+async function removeVisits(where: Record<string, unknown>, label: string) {
+  const visits = await prisma.job.findMany({
+    where: { ...where, subcontractorPaid: false, vendorPaid: false },
+    select: { id: true, date: true, invoiceLineItems: { select: { invoice: { select: { status: true } } } } },
+  })
+  const removable = visits.filter(v => !hasFinalInvoice(v.invoiceLineItems))
+  const kept = visits.length - removable.length
+  say(`    ${label}: ${removable.length} visit(s) to remove${kept ? `, ${kept} kept (sent or paid invoice)` : ''}`)
+  if (APPLY && removable.length > 0) {
+    const ids = removable.map(v => v.id)
+    await prisma.$transaction(async tx => {
+      await removeJobsFromDraftInvoices(tx, ids)
+      await tx.job.deleteMany({ where: { id: { in: ids } } })
+    })
+  }
+}
+
+/** A client's name, or the name it had before a rename in this spec (so a
+ * look-only run, which renames nothing, still finds it). */
+const knownAs = (name: string) => [name, ...spec.renames.filter(r => r.to === name).map(r => r.from)]
+
+const emailFor = (clientId: string, role: 'billing' | 'contact', real: string | null) =>
+  !real ? null : PRACTICE ? `client-${clientId.slice(0, 8)}-${role}@practice.invalid` : real
+
+describe('roster load', () => {
+  it('brings the app in line with the roster', { timeout: 30 * 60 * 1000 }, async () => {
+    if (!PRACTICE && process.env.ROSTER_TARGET !== 'live') {
+      throw new Error(`Refusing: ${new URL(process.env.DATABASE_URL ?? '').host} is not the practice copy. Set ROSTER_TARGET=live to load the real app.`)
+    }
+    say(`Target: ${PRACTICE ? 'PRACTICE copy' : 'LIVE app'} (${new URL(process.env.DATABASE_URL!).host}) · ${APPLY ? 'APPLYING' : 'looking only'}`)
+
+    say('\n1. New cleaners')
+    for (const c of spec.newCleaners) {
+      const exists = await prisma.subcontractor.findFirst({ where: { name: { equals: c.name, mode: 'insensitive' } } })
+      say(`  - ${c.name}: ${exists ? 'already there' : 'add'}`)
+      if (APPLY && !exists) await prisma.subcontractor.create({ data: { name: c.name, notes: c.notes ?? null } })
+    }
+
+    say('\n2. New clients')
+    for (const c of spec.newClients) {
+      const exists = await prisma.client.findFirst({ where: { name: c.name } })
+      if (exists) { say(`  - ${c.name}: already there, skipped`); continue }
+      say(`  - ${c.name}: add (${c.locations.reduce((n, l) => n + l.schedules.length, 0)} schedule(s))`)
+      if (!APPLY) continue
+      const client = await prisma.client.create({
+        data: {
+          name: c.name,
+          billingType: c.billingType,
+          cleanerPayType: c.cleanerPayType,
+          startDate: noon(c.startDate),
+          payMethod: c.payMethod,
+          notes: c.notes ?? null,
+          communicationContactName: c.contact?.name ?? null,
+          communicationPhone: c.contact?.phone ?? null,
+          invoicingContactName: c.contact?.name ?? null,
+          locations: { create: c.locations.map(l => ({ name: l.name, address: l.address })) },
+        },
+        include: { locations: true },
+      })
+      await prisma.client.update({
+        where: { id: client.id },
+        data: {
+          communicationEmail: emailFor(client.id, 'contact', c.contact?.email ?? null),
+          invoicingEmail: emailFor(client.id, 'billing', c.contact?.email ?? null),
+        },
+      })
+      for (const l of c.locations) {
+        const location = client.locations.find(x => x.name === l.name)!
+        for (const s of l.schedules) {
+          // The fields POST /api/schedules writes; its one-by-one visit loop
+          // is replaced by the batched rebuild below.
+          const schedule = await prisma.schedule.create({
+            data: {
+              locationId: location.id,
+              subcontractorId: await cleanerId(s.cleaner),
+              frequency: s.frequency,
+              daysOfWeek: s.days ? JSON.stringify(s.days) : null,
+              monthlyPattern: s.monthlyPattern ? JSON.stringify(s.monthlyPattern) : null,
+              timeType: 'WINDOW',
+              startWindowBegin: s.begin,
+              startWindowEnd: s.end,
+              defaultClientRate: s.clientRate,
+              defaultSubcontractorRate: s.cleanerRate,
+              clientPayType: s.clientPayType,
+              subcontractorPayType: s.cleanerPayType,
+              startDate: noon(s.start),
+              cadenceAnchor: noon(s.start),
+              endDate: s.endDate ? noon(s.endDate) : null,
+              isActive: true,
+            },
+          })
+          for (const a of s.addOns ?? []) {
+            await prisma.addOnService.create({
+              data: { scheduleId: schedule.id, description: a.description, clientRate: a.clientRate, subcontractorRate: a.cleanerRate, frequency: a.frequency, isRecurring: true },
+            })
+          }
+          await regenerateJobsForSchedule(schedule.id, { effectiveDate: noon(s.start), rebuildDraftInvoicedJobs: true })
+        }
+      }
+    }
+
+    say('\n3. Renames and payment methods')
+    for (const r of spec.renames) {
+      const found = await prisma.client.findFirst({ where: { name: r.from } })
+      say(`  - "${r.from}" -> "${r.to}": ${found ? 'rename' : 'not found (already renamed?)'}`)
+      if (APPLY && found) await prisma.client.update({ where: { id: found.id }, data: { name: r.to } })
+    }
+    for (const p of spec.payMethods) {
+      const found = await prisma.client.findFirst({ where: { name: { in: knownAs(p.client) } } })
+      say(`  - ${p.client}: pays by ${p.payMethod}${found ? '' : ' (client not found!)'}`)
+      if (APPLY && found) {
+        await prisma.client.update({
+          where: { id: found.id },
+          data: { payMethod: p.payMethod, ...(p.note && !(found.notes ?? '').includes(p.note) ? { notes: [found.notes, p.note].filter(Boolean).join('\n') } : {}) },
+        })
+      }
+    }
+
+    say('\n4. Remove extras that no longer apply')
+    // An extra with payment history can't be deleted (the payment would point
+    // at nothing). It stays on the old interval as history, and the change in
+    // step 5 does not carry it into the new one, so it stops being billed.
+    const noCarryForward = new Set<string>()
+    for (const a of spec.removeAddOns) {
+      const addOns = await prisma.addOnService.findMany({
+        where: { isRecurring: true, clientRate: a.clientRate, schedule: { location: { client: { name: { in: knownAs(a.client) } } } } },
+      })
+      say(`  - ${a.client} $${a.clientRate}: ${addOns.length} to remove`)
+      for (const addOn of addOns) {
+        const paid = await prisma.vendorPaymentLineItem.count({ where: { addOnServiceId: addOn.id } })
+          + await prisma.subcontractorPaymentLineItem.count({ where: { addOnServiceId: addOn.id } })
+        if (paid > 0) {
+          say(`    "${addOn.description}" has payment history: kept on the old schedule, not carried forward`)
+          noCarryForward.add(a.client)
+          continue
+        }
+        if (APPLY) {
+          const res = await deleteAddOn(req(undefined, 'DELETE'), { params: { id: addOn.id } })
+          expect(res.status, `delete add-on ${addOn.id}`).toBeLessThan(300)
+        }
+      }
+    }
+
+    say(`\n5. Changes going forward from ${spec.today}`)
+    for (const ch of spec.changes) {
+      const [current] = await activeSchedules(ch.client, ch.location)
+      const s = ch.set
+      const body = {
+        locationId: current.locationId,
+        frequency: current.frequency,
+        daysOfWeek: s.days ? JSON.stringify(s.days) : current.daysOfWeek,
+        monthlyPattern: current.monthlyPattern,
+        customDates: current.customDates,
+        startDate: spec.today,
+        endDate: current.endDate ? iso(current.endDate) : null,
+        defaultClientRate: (s.clientRate as number) ?? current.defaultClientRate,
+        defaultSubcontractorRate: (s.cleanerRate as number) ?? current.defaultSubcontractorRate,
+        clientPayType: current.clientPayType,
+        subcontractorPayType: (s.cleanerPayType as string) ?? current.subcontractorPayType,
+        subcontractorId: s.cleaner ? await cleanerId(s.cleaner as string) : current.subcontractorId,
+        timeType: s.begin ? 'WINDOW' : current.timeType,
+        startTime: s.begin ? null : current.startTime,
+        startWindowBegin: (s.begin as string) ?? current.startWindowBegin,
+        startWindowEnd: (s.end as string) ?? current.startWindowEnd,
+        carryForwardRecurringAddOns: !noCarryForward.has(ch.client),
+      }
+      const what = Object.entries(s).map(([k, v]) => `${k}=${Array.isArray(v) ? v.join('/') : v}`).join(', ')
+      say(`  - ${ch.client}${ch.location ? ` · ${ch.location}` : ''}: ${what}`)
+      if (!APPLY) continue
+      const res = await changeGoingForward(req(body), { params: { id: current.id } })
+      const json = await res.json()
+      expect(res.status, `${ch.client}: ${JSON.stringify(json).slice(0, 300)}`).toBe(200)
+      for (const a of ch.addOns ?? []) {
+        await prisma.addOnService.create({
+          data: { scheduleId: json.newSchedule.id, description: a.description, clientRate: a.clientRate, subcontractorRate: a.cleanerRate, frequency: a.frequency, isRecurring: true },
+        })
+        say(`    + extra: ${a.description} $${a.clientRate} a month`)
+      }
+    }
+
+    say('\n6. Alternating weeks')
+    for (const shift of spec.cadenceShifts) {
+      const schedules = await activeSchedules(shift.client)
+      const s = schedules.find(x => x.defaultClientRate === shift.clientRate)
+      if (!s) throw new Error(`${shift.client}: no schedule at $${shift.clientRate}`)
+      say(`  - ${shift.client} $${shift.clientRate}: week parity from ${shift.anchor} (was ${iso(s.cadenceAnchor ?? s.startDate)})`)
+      const visits = await prisma.job.findMany({
+        where: { scheduleId: s.id, date: { gte: noon(shift.from) } }, select: { id: true, date: true }, orderBy: { date: 'asc' },
+      })
+      // The pattern out to the last visit the app holds: browsing far months
+      // creates visits years ahead, past the usual three-month horizon.
+      const horizon = visits.length > 0 ? visits[visits.length - 1].date : noon(spec.today)
+      const pattern = new Set(calculateScheduleDates({
+        frequency: s.frequency, cadenceAnchor: noon(shift.anchor), startDate: s.startDate, endDate: s.endDate,
+        daysOfWeek: s.daysOfWeek, monthlyPattern: s.monthlyPattern, customDates: s.customDates, excludedDates: s.excludedDates,
+      }, horizon).map(d => d.getTime()))
+      const offWeek = visits.filter(j => !pattern.has(j.date.getTime())).map(j => j.id)
+      if (APPLY) await prisma.schedule.update({ where: { id: s.id }, data: { cadenceAnchor: noon(shift.anchor) } })
+      await removeVisits({ id: { in: offWeek } }, `visits on the wrong weeks since ${shift.from}`)
+      if (APPLY) await regenerateJobsForSchedule(s.id, { rebuildDraftInvoicedJobs: true })
+    }
+
+    say('\n7. Clients that ended')
+    for (const e of spec.ends) {
+      const schedules = await activeSchedules(e.client)
+      say(`  - ${e.client}: ends ${e.endDate} (${schedules.length} schedule(s))`)
+      for (const s of schedules) {
+        if (APPLY) {
+          const res = await putSchedule(req({ endDate: e.endDate }, 'PUT'), { params: { id: s.id } })
+          expect(res.status, `${e.client} end`).toBe(200)
+        }
+        // A clean after the end date never happened, past or future.
+        await removeVisits({ scheduleId: s.id, date: { gt: noon(e.endDate) } }, `visits after ${e.endDate}`)
+      }
+    }
+
+    say('\n8. Stopped (on request only)')
+    for (const st of spec.stops) {
+      const schedules = await activeSchedules(st.client)
+      say(`  - ${st.client}: stop ${schedules.length} schedule(s); future visits go, the past stays`)
+      if (APPLY) for (const s of schedules) {
+        const res = await putSchedule(req({ isActive: false }, 'PUT'), { params: { id: s.id } })
+        expect(res.status, `${st.client} stop`).toBe(200)
+      }
+    }
+
+    say('\n9. Schedules that were never real')
+    for (const r of spec.removeSchedules) {
+      const schedules = await prisma.schedule.findMany({ where: { location: { name: r.location, client: { name: r.client } } } })
+      say(`  - ${r.client} · ${r.location}: ${schedules.length} schedule(s)`)
+      for (const s of schedules) {
+        if (!APPLY) { await removeVisits({ scheduleId: s.id }, 'its visits'); continue }
+        const res = await deleteSchedule(req(undefined, 'DELETE'), { params: { id: s.id } })
+        if (res.status === 200) { say('    deleted with its visits'); continue }
+        say(`    could not delete outright (${(await res.json()).error}); stopping it and removing its visits instead`)
+        await putSchedule(req({ isActive: false }, 'PUT'), { params: { id: s.id } })
+        await removeVisits({ scheduleId: s.id }, 'its visits')
+      }
+    }
+
+    say('\n10. Test vendors')
+    for (const name of spec.deleteVendors) {
+      const v = await prisma.vendor.findFirst({ where: { name } })
+      if (!v) { say(`  - ${name}: not found`); continue }
+      if (!APPLY) { say(`  - ${name}: delete`); continue }
+      const res = await deleteVendor(req(undefined, 'DELETE'), { params: Promise.resolve({ id: v.id }) })
+      say(`  - ${name}: ${res.status === 200 ? 'deleted' : `kept (${JSON.stringify(await res.json())})`}`)
+    }
+
+    say(`\n11. Fill in visits from ${spec.historyFrom} to ${spec.today} for the new schedules`)
+    if (APPLY) {
+      const summary = await ensureJobsForDateRange({ startDate: noon(spec.historyFrom), endDate: noon(spec.today) })
+      say(`    created ${summary.createdCount}, repaired ${summary.repairedCount}`)
+    }
+
+    say('\nDone.')
+  })
+})
