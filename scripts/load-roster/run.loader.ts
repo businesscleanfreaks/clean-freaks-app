@@ -33,6 +33,8 @@ import { PUT as putSchedule, DELETE as deleteSchedule } from '@/app/api/schedule
 import { DELETE as deleteVendor } from '@/app/api/vendors/[id]/route'
 import { DELETE as deleteAddOn } from '@/app/api/add-on-services/[id]/route'
 import { PUT as putJob } from '@/app/api/jobs/[id]/route'
+import { POST as createJob } from '@/app/api/jobs/route'
+import { POST as pauseSchedule } from '@/app/api/schedules/[id]/pause/route'
 import { businessTodayKey } from '@/lib/business-time'
 
 type Days = number[]
@@ -70,15 +72,45 @@ interface Spec {
   renames: Array<{ from: string; to: string }>
   payMethods: Array<{ client: string; payMethod: string; note?: string }>
   removeAddOns: Array<{ client: string; clientRate: number }>
-  changes: Array<{ client: string; location?: string; set: Record<string, unknown>; addOns?: AddOnSpec[] }>
-  cadenceShifts: Array<{ client: string; clientRate: number; anchor: string; from: string }>
+  /** Each change starts on its own real date (`effective`), not one date for all. */
+  changes: Array<{ client: string; location?: string; effective?: string; set: Record<string, unknown>; addOns?: AddOnSpec[] }>
+  /** Week parity for an every-N-weeks schedule. Without `from`, the whole
+   * interval: re-anchoring part of one leaves the earlier months on the old
+   * weeks while a later rebuild fills them on the new ones (doubles). */
+  cadenceShifts: Array<{ client: string; clientRate: number; anchor: string; from?: string }>
   ends: Array<{ client: string; endDate: string }>
   stops: Array<{ client: string }>
   removeSchedules: Array<{ client: string; location: string }>
   deleteVendors: string[]
-  /** When the changes take effect: the month the roster describes. Defaults to today. */
+  /** Fallback start date for changes without their own `effective`. Defaults to today. */
   changesEffective?: string
-  visitEdits?: Array<{ client: string; date: string; remove?: boolean; set?: { cleaner?: string; clientRate?: number; cleanerRate?: number } }>
+  visitEdits?: Array<{
+    client: string
+    location?: string
+    date: string
+    remove?: boolean
+    /** Skipped: cancelled, kept on the calendar. */
+    skip?: boolean
+    moveTo?: string
+    note?: string
+    set?: { cleaner?: string; clientRate?: number; cleanerRate?: number }
+  }>
+  oneOffs?: Array<{
+    client: string
+    location?: string
+    date: string
+    begin?: string
+    end?: string
+    clientRate: number
+    cleaner?: string
+    vendor?: string
+    cleanerRate: number
+    notes?: string
+    isTrial?: boolean
+  }>
+  /** Open-ended (no `to`) or dated pauses, through the pause route. */
+  pauses?: Array<{ client: string; from: string; to?: string }>
+  clientNotes?: Array<{ client: string; note: string }>
 }
 
 const spec: Spec = JSON.parse(readFileSync(process.env.ROSTER_SPEC ?? '', 'utf8'))
@@ -272,20 +304,25 @@ describe('roster load', () => {
       }
     }
 
-    // Changes take effect from the start of the month the roster describes, so
-    // the whole month is on the new terms, as Josh billed and paid it. The app
-    // only changes a schedule from today on, so for a past date the change
-    // route runs with its clock set to that day: the same code, as of then.
-    const effective = spec.changesEffective ?? spec.today
+    // Each change takes effect on its real date (Josh: "use the real start
+    // date for each new price or schedule"). The app only changes a schedule
+    // from today on, so for a past date the change route runs with its clock
+    // set to that day: the same code, as of then.
     const asOf = async <T>(day: string, run: () => Promise<T>): Promise<T> => {
       if (day >= businessTodayKey()) return run()
       vi.useFakeTimers({ toFake: ['Date'] })
       vi.setSystemTime(new Date(`${day}T19:00:00.000Z`)) // noon in Los Angeles
       try { return await run() } finally { vi.useRealTimers() }
     }
-    say(`\n5. Changes going forward from ${effective}`)
+    say('\n5. Changes going forward, each from its own date')
     for (const ch of spec.changes) {
       const [current] = await activeSchedules(ch.client, ch.location)
+      const wanted = ch.effective ?? spec.changesEffective ?? spec.today
+      // A plan that starts after the change date can only change from its own
+      // first day (the plans before it keep their terms): said, not hidden.
+      const planStart = iso(current.startDate)
+      const effective = wanted < planStart ? planStart : wanted
+      if (effective !== wanted) say(`  ! ${ch.client}: its current plan starts ${planStart}, so the change applies from then, not ${wanted}`)
       const s = ch.set
       const body = {
         locationId: current.locationId,
@@ -308,21 +345,21 @@ describe('roster load', () => {
       }
       const what = Object.entries(s).map(([k, v]) => `${k}=${Array.isArray(v) ? v.join('/') : v}`).join(', ')
       // A run that stopped partway leaves some changes made: the current
-      // interval then already starts on the change date with the new terms.
-      if (iso(current.startDate) === effective) {
-        const days = (v: string | null) => JSON.stringify(v ? JSON.parse(v) : null)
-        const same = days(body.daysOfWeek) === days(current.daysOfWeek)
-          && body.defaultClientRate === current.defaultClientRate
-          && body.defaultSubcontractorRate === current.defaultSubcontractorRate
-          && body.subcontractorPayType === current.subcontractorPayType
-          && body.subcontractorId === current.subcontractorId
-          && body.startWindowBegin === current.startWindowBegin
-          && body.startWindowEnd === current.startWindowEnd
-        if (!same) throw new Error(`${ch.client}: an interval already starts ${effective} with other terms`)
-        say(`  - ${ch.client}${ch.location ? ` · ${ch.location}` : ''}: already changed, skipped`)
+      // interval then already has the new terms. (On a plan's own first day
+      // the change updates it in place, so differing terms there are applied.)
+      const days = (v: string | null) => JSON.stringify(v ? JSON.parse(v) : null)
+      const same = days(body.daysOfWeek) === days(current.daysOfWeek)
+        && body.defaultClientRate === current.defaultClientRate
+        && body.defaultSubcontractorRate === current.defaultSubcontractorRate
+        && body.subcontractorPayType === current.subcontractorPayType
+        && body.subcontractorId === current.subcontractorId
+        && body.startWindowBegin === current.startWindowBegin
+        && body.startWindowEnd === current.startWindowEnd
+      if (same && planStart === effective) {
+        say(`  - ${ch.client}${ch.location ? ` · ${ch.location}` : ''}: already changed from ${effective}, skipped`)
         continue
       }
-      say(`  - ${ch.client}${ch.location ? ` · ${ch.location}` : ''}: ${what}`)
+      say(`  - ${ch.client}${ch.location ? ` · ${ch.location}` : ''} from ${effective}: ${what}`)
       if (!APPLY) continue
       const res = await asOf(effective, () => changeGoingForward(req(body), { params: { id: current.id } }))
       const json = await res.json()
@@ -337,12 +374,38 @@ describe('roster load', () => {
 
     say('\n6. Alternating weeks')
     for (const shift of spec.cadenceShifts) {
-      const schedules = await activeSchedules(shift.client)
-      const s = schedules.find(x => x.defaultClientRate === shift.clientRate)
+      const find = async () => (await activeSchedules(shift.client)).find(x => x.defaultClientRate === shift.clientRate)
+      let s = await find()
       if (!s) throw new Error(`${shift.client}: no schedule at $${shift.clientRate}`)
+      if (iso(s.cadenceAnchor ?? s.startDate) === shift.anchor && (!shift.from || iso(s.startDate) >= shift.from)) {
+        say(`  - ${shift.client} $${shift.clientRate}: already on the weeks of ${shift.anchor}`)
+        continue
+      }
       say(`  - ${shift.client} $${shift.clientRate}: week parity from ${shift.anchor} (was ${iso(s.cadenceAnchor ?? s.startDate)})`)
+      // Re-anchoring part of a plan leaves its earlier months on the old weeks
+      // while a later rebuild fills them on the new ones (doubles). So from a
+      // date, the plan is split there on the same terms and only the new part
+      // is re-anchored; the plan before keeps its weeks and its visits.
+      if (shift.from && iso(s.startDate) < shift.from) {
+        say(`    split at ${shift.from} on the same terms; before then the weeks stay as they were`)
+        if (APPLY) {
+          const body = {
+            locationId: s.locationId, frequency: s.frequency, daysOfWeek: s.daysOfWeek, monthlyPattern: s.monthlyPattern,
+            customDates: s.customDates, startDate: shift.from, endDate: s.endDate ? iso(s.endDate) : null,
+            defaultClientRate: s.defaultClientRate, defaultSubcontractorRate: s.defaultSubcontractorRate,
+            clientPayType: s.clientPayType, subcontractorPayType: s.subcontractorPayType, subcontractorId: s.subcontractorId,
+            timeType: s.timeType, startTime: s.startTime, startWindowBegin: s.startWindowBegin, startWindowEnd: s.startWindowEnd,
+            carryForwardRecurringAddOns: true,
+          }
+          const schedule = s
+          const res = await asOf(shift.from, () => changeGoingForward(req(body), { params: { id: schedule.id } }))
+          expect(res.status, `${shift.client} split: ${JSON.stringify(await res.clone().json()).slice(0, 200)}`).toBe(200)
+          s = (await find())!
+        }
+      }
+      const from = APPLY || !shift.from ? s.startDate : noon(shift.from)
       const visits = await prisma.job.findMany({
-        where: { scheduleId: s.id, date: { gte: noon(shift.from) } }, select: { id: true, date: true }, orderBy: { date: 'asc' },
+        where: { scheduleId: s.id, date: { gte: from } }, select: { id: true, date: true }, orderBy: { date: 'asc' },
       })
       // The pattern out to the last visit the app holds: browsing far months
       // creates visits years ahead, past the usual three-month horizon.
@@ -353,7 +416,7 @@ describe('roster load', () => {
       }, horizon).map(d => d.getTime()))
       const offWeek = visits.filter(j => !pattern.has(j.date.getTime())).map(j => j.id)
       if (APPLY) await prisma.schedule.update({ where: { id: s.id }, data: { cadenceAnchor: noon(shift.anchor) } })
-      await removeVisits({ id: { in: offWeek } }, `visits on the wrong weeks since ${shift.from}`)
+      await removeVisits({ id: { in: offWeek } }, `visits on the wrong weeks since ${iso(from)}`)
       if (APPLY) await regenerateJobsForSchedule(s.id, { rebuildDraftInvoicedJobs: true })
     }
 
@@ -378,23 +441,6 @@ describe('roster load', () => {
       if (APPLY) for (const s of schedules) {
         const res = await putSchedule(req({ isActive: false }, 'PUT'), { params: { id: s.id } })
         expect(res.status, `${st.client} stop`).toBe(200)
-      }
-    }
-
-    say('\n8b. Single visits')
-    for (const v of spec.visitEdits ?? []) {
-      const visit = await prisma.job.findFirst({ where: { date: noon(v.date), location: { client: { name: { in: knownAs(v.client) } } } } })
-      if (!visit) { say(`  - ${v.client} ${v.date}: no visit that day`); continue }
-      if (v.remove) { await removeVisits({ id: visit.id }, `${v.client} ${v.date}`); continue }
-      const body = {
-        ...(v.set?.cleaner ? { subcontractorId: await cleanerId(v.set.cleaner) } : {}),
-        ...(v.set?.clientRate !== undefined ? { clientRate: v.set.clientRate } : {}),
-        ...(v.set?.cleanerRate !== undefined ? { subcontractorRate: v.set.cleanerRate } : {}),
-      }
-      say(`  - ${v.client} ${v.date}: ${JSON.stringify(v.set)}`)
-      if (APPLY) {
-        const res = await putJob(req(body, 'PUT'), { params: Promise.resolve({ id: visit.id }) })
-        expect(res.status, `${v.client} ${v.date}`).toBe(200)
       }
     }
 
@@ -437,6 +483,81 @@ describe('roster load', () => {
     if (APPLY) {
       const summary = await ensureJobsForDateRange({ startDate: noon(spec.historyFrom), endDate: noon(spec.today) })
       say(`    created ${summary.createdCount}, repaired ${summary.repairedCount}`)
+    }
+
+    // After the fill, so the past visits these touch exist. Through the jobs
+    // route, which records each one-off change so schedule edits keep it.
+    say('\n12. Single visits')
+    for (const v of spec.visitEdits ?? []) {
+      const visit = await prisma.job.findFirst({
+        where: {
+          date: noon(v.date),
+          location: { client: { name: { in: knownAs(v.client) } }, ...(v.location ? { name: v.location } : {}) },
+        },
+      })
+      const label = `${v.client}${v.location ? ` · ${v.location}` : ''} ${v.date}`
+      if (!visit) { say(`  - ${label}: no visit that day`); continue }
+      if (v.remove) { await removeVisits({ id: visit.id }, label); continue }
+      const body = {
+        ...(v.skip ? { status: 'CANCELLED' } : {}),
+        ...(v.moveTo ? { date: v.moveTo } : {}),
+        ...(v.note ? { notes: [visit.notes, v.note].filter(Boolean).join('\n') } : {}),
+        ...(v.set?.cleaner ? { subcontractorId: await cleanerId(v.set.cleaner) } : {}),
+        ...(v.set?.clientRate !== undefined ? { clientRate: v.set.clientRate } : {}),
+        ...(v.set?.cleanerRate !== undefined ? { subcontractorRate: v.set.cleanerRate } : {}),
+      }
+      if (v.skip && visit.status === 'CANCELLED') { say(`  - ${label}: already skipped`); continue }
+      if (v.note && !v.skip && !v.moveTo && !v.set && (visit.notes ?? '').includes(v.note)) { say(`  - ${label}: already noted`); continue }
+      say(`  - ${label}: ${v.skip ? 'skip' : v.moveTo ? `move to ${v.moveTo}` : JSON.stringify(v.set ?? { note: v.note })}`)
+      if (APPLY) {
+        const res = await putJob(req(body, 'PUT'), { params: Promise.resolve({ id: visit.id }) })
+        expect(res.status, `${label}: ${JSON.stringify(await res.clone().json()).slice(0, 200)}`).toBe(200)
+      }
+    }
+
+    say('\n13. One-time jobs')
+    for (const o of spec.oneOffs ?? []) {
+      const location = await prisma.location.findFirst({
+        where: { client: { name: { in: knownAs(o.client) } }, ...(o.location ? { name: o.location } : {}) },
+      })
+      const label = `${o.client} ${o.date} $${o.clientRate}`
+      if (!location) { if (APPLY) throw new Error(`${label}: no such client/location`); say(`  - ${label}: add (client added in this run)`); continue }
+      const exists = await prisma.job.findFirst({ where: { locationId: location.id, date: noon(o.date), scheduleId: null, clientRate: o.clientRate } })
+      if (exists) { say(`  - ${label}: already there`); continue }
+      const vendor = o.vendor ? await prisma.vendor.findFirst({ where: { name: o.vendor } }) : null
+      if (o.vendor && !vendor) throw new Error(`${label}: no vendor called "${o.vendor}"`)
+      say(`  - ${label}: add (${o.vendor ?? o.cleaner} $${o.cleanerRate})`)
+      if (!APPLY) continue
+      const res = await createJob(req({
+        locationId: location.id,
+        date: o.date,
+        ...(vendor ? { vendorId: vendor.id } : { subcontractorId: await cleanerId(o.cleaner!) }),
+        ...(o.begin ? { startWindowBegin: o.begin, startWindowEnd: o.end ?? null } : {}),
+        clientRate: o.clientRate,
+        subcontractorRate: o.cleanerRate,
+        notes: o.notes ?? null,
+        isTrial: o.isTrial ?? false,
+      }))
+      expect(res.status, `${label}: ${JSON.stringify(await res.clone().json()).slice(0, 200)}`).toBeLessThan(300)
+    }
+
+    say('\n14. Pauses')
+    for (const pa of spec.pauses ?? []) {
+      const [current] = await activeSchedules(pa.client)
+      if (current.pauseFrom) { say(`  - ${pa.client}: already paused from ${iso(current.pauseFrom)}`); continue }
+      say(`  - ${pa.client}: pause from ${pa.from}${pa.to ? ` to ${pa.to}` : ' until restarted'}`)
+      if (!APPLY) continue
+      const res = await asOf(pa.from, () => pauseSchedule(req({ pauseFrom: pa.from, pauseTo: pa.to ?? null, indefinite: !pa.to }), { params: { id: current.id } }))
+      expect(res.status, `${pa.client} pause: ${JSON.stringify(await res.clone().json()).slice(0, 200)}`).toBe(200)
+    }
+
+    say('\n15. Client notes')
+    for (const n of spec.clientNotes ?? []) {
+      const found = await prisma.client.findFirst({ where: { name: { in: knownAs(n.client) } } })
+      if (!found) { say(`  - ${n.client}: not found${APPLY ? '' : ' (added in this run?)'}`); continue }
+      if ((found.notes ?? '').includes(n.note)) { say(`  - ${n.client}: already noted`); continue }
+      say(`  - ${n.client}: ${n.note}`)
+      if (APPLY) await prisma.client.update({ where: { id: found.id }, data: { notes: [found.notes, n.note].filter(Boolean).join('\n') } })
     }
 
     say('\nDone.')
