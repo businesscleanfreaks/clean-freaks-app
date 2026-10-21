@@ -916,7 +916,10 @@ export function QuickJobPopover({ job, open, onOpenChange, onChangeSchedule, sub
         hideClose
         overlayClassName={anchor ? "bg-transparent" : undefined}
         className={`flex max-h-[92vh] !w-[min(94vw,398px)] !max-w-[398px] flex-col gap-0 overflow-hidden rounded-xl border border-[#dfe5eb] bg-white p-0 shadow-[0_24px_70px_rgba(15,23,42,0.22)] ${anchor ? "sm:translate-x-0 sm:translate-y-0 [animation:none]" : ""}`}
-        style={anchor ? { left: anchor.left, top: anchor.top, transform: "none", animation: "none" } : undefined}
+        // Opened beside a card, it starts at the card's height: capped to the
+        // room left below that, so the buttons never fall off the window (the
+        // middle scrolls instead).
+        style={anchor ? { left: anchor.left, top: anchor.top, transform: "none", animation: "none", maxHeight: `calc(100dvh - ${anchor.top}px - 12px)` } : undefined}
       >
         <DialogTitle className="sr-only">Quick edit {job.location.client.name}</DialogTitle>
         <DialogDescription className="sr-only">Update this booking or open the complete job details.</DialogDescription>

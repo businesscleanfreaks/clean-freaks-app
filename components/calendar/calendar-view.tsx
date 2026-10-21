@@ -29,6 +29,7 @@ import { getCleanerColorInfo, JOB_GRADIENTS, JOB_SPINE_COLORS, JOB_CARD_SHADOW, 
 import { useCalendarFilters } from '@/lib/calendar-filter-context'
 import { CalendarFilterDrawer } from './calendar-filter-drawer'
 import { hasFinalInvoice } from '@/lib/invoice-status'
+import { isOneOffClean, isRailClean as isRailCleanFor } from '@/lib/calendar-special'
 
 interface CalendarViewProps {
   jobs: JobWithFullRelations[]
@@ -67,8 +68,11 @@ function getPerformerName(job: { subcontractor?: { name?: string | null } | null
 // first cleans, and add-ons are NOT starred — the reference calendar's special
 // rail is "one-offs flagged ahead".
 function isSpecialClean(job: JobWithFullRelations) {
-  return !job.scheduleId
+  return isOneOffClean(job)
 }
+
+// The rail lists first cleans, trials and one-offs (lib/calendar-special.ts).
+const isRailClean = (job: JobWithFullRelations) => isRailCleanFor(job)
 
 function getSpecialCleanLabel(job: JobWithFullRelations) {
   if (job.isTrial) return 'Trial'
@@ -532,11 +536,27 @@ export function CalendarView({ jobs: initialJobs, clients, subcontractors }: Cal
   const [gridAreaHeight, setGridAreaHeight] = useState(0)
   useEffect(() => {
     if (!gridAreaEl) return
-    const measure = () => setGridAreaHeight(gridAreaEl.clientHeight)
+    // The space from the grid's top to the bottom of the window (or of the
+    // page's scroll area). Measuring the grid's own box fed back on itself:
+    // nothing above it caps the calendar at the window, so the box is as tall
+    // as the grid, the hours grew with the window and never shrank again, and
+    // after a resize the evening needed scrolling.
+    const scroller = gridAreaEl.closest('.main-content') as HTMLElement | null
+    const measure = () => {
+      const viewHeight = scroller ? scroller.clientHeight : window.innerHeight
+      // Where the grid starts within the page, whatever it is scrolled to.
+      const pageTop = scroller ? scroller.getBoundingClientRect().top - scroller.scrollTop : 0
+      const gridTop = gridAreaEl.getBoundingClientRect().top - pageTop
+      setGridAreaHeight(Math.max(0, Math.floor(viewHeight - gridTop)))
+    }
     measure()
     const observer = new ResizeObserver(measure)
-    observer.observe(gridAreaEl)
-    return () => observer.disconnect()
+    observer.observe(scroller ?? document.body)
+    window.addEventListener('resize', measure)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', measure)
+    }
   }, [gridAreaEl])
   const [viewMode, setViewMode] = useState<ViewMode>('week')
   const [mobileView, setMobileView] = useState<MobileViewMode>('3day')
@@ -2062,7 +2082,7 @@ export function CalendarView({ jobs: initialJobs, clients, subcontractors }: Cal
     const specialRangeEnd = viewMode === 'month' ? endOfMonth(currentDate) : addDays(specialRangeStart, 6)
     const specialCount = filteredJobs.filter(job => {
       const jobTime = new Date(job.date).getTime()
-      return isSpecialClean(job)
+      return isRailClean(job)
         && jobTime >= new Date(specialRangeStart).setHours(0, 0, 0, 0)
         && jobTime <= new Date(specialRangeEnd).setHours(23, 59, 59, 999)
     }).length
@@ -2686,7 +2706,7 @@ export function CalendarView({ jobs: initialJobs, clients, subcontractors }: Cal
     const rangeStartTime = new Date(rangeStart).setHours(0, 0, 0, 0)
     const rangeEndTime = new Date(rangeEnd).setHours(23, 59, 59, 999)
     const specialJobs = filteredJobs
-      .filter(isSpecialClean)
+      .filter(isRailClean)
       .filter(job => {
         const jobTime = new Date(job.date).getTime()
         return jobTime >= rangeStartTime && jobTime <= rangeEndTime
@@ -2757,7 +2777,8 @@ export function CalendarView({ jobs: initialJobs, clients, subcontractors }: Cal
 
   const renderDayCrewView = () => {
     const startHour = 6
-    const endHour = 23
+    // To midnight: night cleans run to 11:30 PM and later.
+    const endHour = 24
     const hoursCount = endHour - startHour
     const baseHourHeight = weekDensity === 'Comfortable' ? 44 : weekDensity === 'Compact' ? 32 : 26
     // Stretch to fill the measured view area (minus the ~64px day header) so the
@@ -2953,7 +2974,8 @@ export function CalendarView({ jobs: initialJobs, clients, subcontractors }: Cal
     const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
 
     const startHour = 6
-    const endHour = 23
+    // To midnight: night cleans run to 11:30 PM and later.
+    const endHour = 24
     const hoursCount = endHour - startHour
     const baseHourHeight = weekDensity === 'Comfortable' ? 44 : weekDensity === 'Compact' ? 32 : 26
     // Stretch to fill the measured view area (minus the ~64px day header) so the
