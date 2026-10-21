@@ -111,6 +111,10 @@ interface Spec {
   /** Open-ended (no `to`) or dated pauses, through the pause route. */
   pauses?: Array<{ client: string; from: string; to?: string }>
   clientNotes?: Array<{ client: string; note: string }>
+  /** Visits that are trial visits (job.isTrial), e.g. a trial on a schedule. */
+  trialVisits?: Array<{ client: string; from: string; to: string; note?: string }>
+  /** Addresses learned after a client was added. */
+  addresses?: Array<{ client: string; location: string; address: string }>
 }
 
 const spec: Spec = JSON.parse(readFileSync(process.env.ROSTER_SPEC ?? '', 'utf8'))
@@ -142,18 +146,28 @@ async function cleanerId(name: string): Promise<string> {
   throw new Error(`No cleaner called "${name}"`)
 }
 
-async function activeSchedules(client: string, location?: string) {
+/**
+ * The client's running schedules, newest first. With `orLatest`, a client
+ * with none running (paused or ended by an earlier run) gets its latest plans
+ * instead, so a re-run can see that its change is already made.
+ */
+async function activeSchedules(client: string, location?: string, opts?: { orLatest?: boolean }) {
+  const where = {
+    isActive: true,
+    location: { client: { name: { in: knownAs(client) } }, ...(location ? { name: location } : {}) },
+  }
+  const include = { location: { include: { client: true } }, recurringAddOnServices: true } as const
   const all = await prisma.schedule.findMany({
-    where: {
-      isActive: true,
-      location: { client: { name: { in: knownAs(client) } }, ...(location ? { name: location } : {}) },
-      OR: [{ endDate: null }, { endDate: { gte: noon(spec.today) } }],
-    },
-    include: { location: { include: { client: true } }, recurringAddOnServices: true },
+    where: { ...where, OR: [{ endDate: null }, { endDate: { gte: noon(spec.today) } }] },
+    include,
     orderBy: { startDate: 'desc' },
   })
-  if (all.length === 0) throw new Error(`No running schedule for ${client}${location ? ` · ${location}` : ''}`)
-  return all
+  if (all.length > 0) return all
+  if (opts?.orLatest) {
+    const latest = await prisma.schedule.findMany({ where, include, orderBy: { startDate: 'desc' } })
+    if (latest.length > 0) return latest
+  }
+  throw new Error(`No running schedule for ${client}${location ? ` · ${location}` : ''}`)
 }
 
 /** Visits that can be removed: nothing paid, not on a sent or paid invoice. */
@@ -316,8 +330,22 @@ describe('roster load', () => {
     }
     say('\n5. Changes going forward, each from its own date')
     for (const ch of spec.changes) {
-      const [current] = await activeSchedules(ch.client, ch.location)
+      const [current] = await activeSchedules(ch.client, ch.location, { orLatest: true })
       const wanted = ch.effective ?? spec.changesEffective ?? spec.today
+      // A plan already starting on this change's date, older than the current
+      // one, means the change was made and later ones followed: never re-apply
+      // it on top of the newer plan.
+      const madeEarlier = await prisma.schedule.findFirst({
+        where: {
+          id: { not: current.id },
+          startDate: { gte: new Date(`${wanted}T00:00:00.000Z`), lte: new Date(`${wanted}T23:59:59.999Z`) },
+          location: { client: { name: { in: knownAs(ch.client) } }, ...(ch.location ? { name: ch.location } : {}) },
+        },
+      })
+      if (madeEarlier) {
+        say(`  - ${ch.client}${ch.location ? ` · ${ch.location}` : ''}: already changed from ${wanted} (later changes since), skipped`)
+        continue
+      }
       // A plan that starts after the change date can only change from its own
       // first day (the plans before it keep their terms): said, not hidden.
       const planStart = iso(current.startDate)
@@ -359,6 +387,10 @@ describe('roster load', () => {
         say(`  - ${ch.client}${ch.location ? ` · ${ch.location}` : ''}: already changed from ${effective}, skipped`)
         continue
       }
+      // Only a running plan is changed; an ended or paused one only counts as done.
+      if (current.endDate && current.endDate < noon(spec.today)) {
+        throw new Error(`${ch.client}: its latest plan ended ${iso(current.endDate)} without this change`)
+      }
       say(`  - ${ch.client}${ch.location ? ` · ${ch.location}` : ''} from ${effective}: ${what}`)
       if (!APPLY) continue
       const res = await asOf(effective, () => changeGoingForward(req(body), { params: { id: current.id } }))
@@ -374,7 +406,7 @@ describe('roster load', () => {
 
     say('\n6. Alternating weeks')
     for (const shift of spec.cadenceShifts) {
-      const find = async () => (await activeSchedules(shift.client)).find(x => x.defaultClientRate === shift.clientRate)
+      const find = async () => (await activeSchedules(shift.client, undefined, { orLatest: true })).find(x => x.defaultClientRate === shift.clientRate)
       let s = await find()
       if (!s) throw new Error(`${shift.client}: no schedule at $${shift.clientRate}`)
       if (iso(s.cadenceAnchor ?? s.startDate) === shift.anchor && (!shift.from || iso(s.startDate) >= shift.from)) {
@@ -422,9 +454,10 @@ describe('roster load', () => {
 
     say('\n7. Clients that ended')
     for (const e of spec.ends) {
-      const schedules = await activeSchedules(e.client)
+      const schedules = await activeSchedules(e.client, undefined, { orLatest: true })
       say(`  - ${e.client}: ends ${e.endDate} (${schedules.length} schedule(s))`)
       for (const s of schedules) {
+        if (s.endDate && iso(s.endDate) <= e.endDate) { say(`    already ends ${iso(s.endDate)}`); continue }
         if (APPLY) {
           const res = await putSchedule(req({ endDate: e.endDate }, 'PUT'), { params: { id: s.id } })
           expect(res.status, `${e.client} end`).toBe(200)
@@ -436,6 +469,8 @@ describe('roster load', () => {
 
     say('\n8. Stopped (on request only)')
     for (const st of spec.stops) {
+      const running = await prisma.schedule.count({ where: { isActive: true, location: { client: { name: { in: knownAs(st.client) } } } } })
+      if (running === 0) { say(`  - ${st.client}: already stopped`); continue }
       const schedules = await activeSchedules(st.client)
       say(`  - ${st.client}: stop ${schedules.length} schedule(s); future visits go, the past stays`)
       if (APPLY) for (const s of schedules) {
@@ -543,7 +578,7 @@ describe('roster load', () => {
 
     say('\n14. Pauses')
     for (const pa of spec.pauses ?? []) {
-      const [current] = await activeSchedules(pa.client)
+      const [current] = await activeSchedules(pa.client, undefined, { orLatest: true })
       if (current.pauseFrom) { say(`  - ${pa.client}: already paused from ${iso(current.pauseFrom)}`); continue }
       say(`  - ${pa.client}: pause from ${pa.from}${pa.to ? ` to ${pa.to}` : ' until restarted'}`)
       if (!APPLY) continue
@@ -558,6 +593,27 @@ describe('roster load', () => {
       if ((found.notes ?? '').includes(n.note)) { say(`  - ${n.client}: already noted`); continue }
       say(`  - ${n.client}: ${n.note}`)
       if (APPLY) await prisma.client.update({ where: { id: found.id }, data: { notes: [found.notes, n.note].filter(Boolean).join('\n') } })
+    }
+
+    say('\n16. Trial visits')
+    for (const t of spec.trialVisits ?? []) {
+      const where = {
+        location: { client: { name: { in: knownAs(t.client) } } },
+        date: { gte: noon(t.from), lte: noon(t.to) },
+        isTrial: false,
+      }
+      const count = await prisma.job.count({ where })
+      say(`  - ${t.client} ${t.from} to ${t.to}: ${count} visit(s) to mark as trial`)
+      if (APPLY && count > 0) await prisma.job.updateMany({ where, data: { isTrial: true, ...(t.note ? { trialNotes: t.note } : {}) } })
+    }
+
+    say('\n17. Addresses')
+    for (const a of spec.addresses ?? []) {
+      const loc = await prisma.location.findFirst({ where: { name: a.location, client: { name: { in: knownAs(a.client) } } } })
+      if (!loc) { say(`  - ${a.client} · ${a.location}: not found`); continue }
+      if (loc.address === a.address) { say(`  - ${a.client} · ${a.location}: already ${a.address}`); continue }
+      say(`  - ${a.client} · ${a.location}: ${loc.address} -> ${a.address}`)
+      if (APPLY) await prisma.location.update({ where: { id: loc.id }, data: { address: a.address } })
     }
 
     say('\nDone.')
