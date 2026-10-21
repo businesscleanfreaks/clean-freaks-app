@@ -17,12 +17,14 @@
  *   - payments to the test cleaners and test vendors, but only when every
  *     line of the payment is for a test client (otherwise it stops);
  *   - the test cleaners and test vendors themselves;
- *   - the duplicate draft of 1440's May invoice;
+ *   - the duplicate draft of 1440's May invoice, and the eight old app
+ *     invoices for real clients (Josh, Oct 21: none are real; billing is
+ *     kept outside the app), leaving their cleans in place;
  *   - Design Studio's stray visits, which old code put on days its schedule
  *     never had (not paid, not on a sent invoice).
  * The early cleans before a schedule's start are real work (the clients
  * started earlier: Dordick Oct 2025, Rajiv Feb 2025, Natally Apr 23, Design
- * Studio Mar 25) and stay. Real clients' old draft invoices stay.
+ * Studio Mar 25) and stay.
  */
 import { PrismaClient } from '@prisma/client'
 import { findStrayVisits } from '../lib/visit-overrides-backfill'
@@ -30,9 +32,17 @@ import { removeJobsFromDraftInvoices } from '../lib/job-cancellation'
 import { hasFinalInvoice } from '../lib/invoice-status'
 
 const TEST_CLIENTS = ['zzQaNewClient', 'zzQAClener', 'ZZ QA - Mon+Thu', 'zzQaTEst05', 'Demo']
-const TEST_CLEANERS = ['zzTestClener2', 'ZZQAClenerTest', 'zzzTestClener12']
+// Amy's Angels only ever worked for the Demo test client (Josh: remove, Oct 21).
+const TEST_CLEANERS = ['zzTestClener2', 'ZZQAClenerTest', 'zzzTestClener12', "Amy's Angels"]
 const TEST_VENDORS = ['TesterQA', 'TestQAVendor12', 'zzVendor3']
 const DUPLICATE_INVOICES = ['INV-20260530-0003'] // second copy of INV-20260530-0002
+// Josh, Oct 21: "remove all eight old app invoices, including Burbank's $1,342
+// test invoice. None are real invoices in the app. Our real billing records are
+// outside the app." The cleans on them stay; only the invoices go.
+const OLD_APP_INVOICES = [
+  'INV-20260521-0003', 'INV-20260530-0002', 'INV-20260603-0002', 'INV-20260614-0001',
+  'INV-20260619-0004', 'INV-20260805-0001', 'INV-20260819-0001', 'INV-20260907-0001',
+]
 const STRAY_CLIENTS = ['Design Studio VOID']
 const STRAYS_SINCE = new Date('2026-01-01T00:00:00.000Z')
 const STANDARD_TIMING = { cleaner: 'Ana Lina', cadence: 'END_OF_MONTH' } // payable once the month is over
@@ -81,7 +91,7 @@ async function main() {
     }
 
     const invoices = await db.invoice.findMany({
-      where: { OR: [{ clientId: { in: [...testClientIds] } }, { invoiceNumber: { in: DUPLICATE_INVOICES } }] },
+      where: { OR: [{ clientId: { in: [...testClientIds] } }, { invoiceNumber: { in: [...DUPLICATE_INVOICES, ...OLD_APP_INVOICES] } }] },
       select: { id: true, invoiceNumber: true, status: true, totalAmount: true, client: { select: { name: true } } },
     })
 
@@ -105,7 +115,7 @@ async function main() {
     console.log(`Test cleaners: ${cleaners.map(c => c.name).join(', ') || 'none'} · payments ${cleanerPayments.length}`)
     console.log(`Test vendors: ${vendors.map(v => v.name).join(', ') || 'none'} · payments ${vendorPayments.length}`)
     console.log('Invoices:')
-    for (const i of invoices) console.log(`  - ${i.invoiceNumber} · ${i.client.name} · ${i.status} · $${i.totalAmount}${DUPLICATE_INVOICES.includes(i.invoiceNumber) ? ' (duplicate)' : ''}`)
+    for (const i of invoices) console.log(`  - ${i.invoiceNumber} · ${i.client.name} · ${i.status} · $${i.totalAmount}${DUPLICATE_INVOICES.includes(i.invoiceNumber) ? ' (duplicate)' : OLD_APP_INVOICES.includes(i.invoiceNumber) ? ' (old app invoice)' : ''}`)
     console.log(`Stray visits (${STRAY_CLIENTS.join(', ')}): ${removableStrays.map(j => j.date.toISOString().slice(0, 10)).join(', ') || 'none'}${strayJobs.length > removableStrays.length ? ` · ${strayJobs.length - removableStrays.length} kept (sent or paid invoice)` : ''}`)
     const ana = await db.subcontractor.findFirst({ where: { name: STANDARD_TIMING.cleaner }, select: { id: true, paymentCadence: true } })
     console.log(`${STANDARD_TIMING.cleaner}: pay timing ${ana?.paymentCadence ?? '(not found)'} -> ${STANDARD_TIMING.cadence}`)
