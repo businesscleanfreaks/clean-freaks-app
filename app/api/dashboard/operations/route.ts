@@ -178,7 +178,23 @@ export async function GET(request: NextRequest) {
           .join(" · "),
       }))
 
-    const oneOffJobs = jobs.filter((job) => !job.scheduleId && (job.status === "COMPLETED" || job.date <= now))
+    // An extra clean for a recurring client, done by a cleaner, goes on that
+    // client's monthly invoice and is paid with the month: it is not a one-off
+    // clean to invoice and pay on its own (Josh: InfoCheck's Suite 205 extras
+    // are not one-time cleans). One-time clients' jobs and vendor jobs are.
+    const looseJobs = jobs.filter((job) => !job.scheduleId && (job.status === "COMPLETED" || job.date <= now))
+    const recurringPlans = looseJobs.length === 0 ? [] : await prisma.schedule.findMany({
+      where: {
+        isActive: true,
+        location: { clientId: { in: Array.from(new Set(looseJobs.map((job) => job.location.client.id))) } },
+      },
+      select: { startDate: true, endDate: true, location: { select: { clientId: true } } },
+    })
+    const onRecurringPlan = (clientId: string, date: Date) => recurringPlans.some((plan) =>
+      plan.location.clientId === clientId
+      && differenceInCalendarDays(date, plan.startDate) >= 0
+      && (!plan.endDate || differenceInCalendarDays(plan.endDate, date) >= 0))
+    const oneOffJobs = looseJobs.filter((job) => job.vendorId || !onRecurringPlan(job.location.client.id, job.date))
     const cleanerIds = Array.from(new Set(oneOffJobs.flatMap((job) => job.subcontractorId ? [job.subcontractorId] : [])))
     const vendorIds = Array.from(new Set(oneOffJobs.flatMap((job) => job.vendorId ? [job.vendorId] : [])))
     const oneOffPeriods = Array.from(new Set(oneOffJobs.map((job) => format(job.date, "yyyy-MM"))))

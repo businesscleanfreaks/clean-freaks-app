@@ -354,9 +354,11 @@ describe('roster load', () => {
       const s = ch.set
       const body = {
         locationId: current.locationId,
-        frequency: current.frequency,
-        daysOfWeek: s.days ? JSON.stringify(s.days) : current.daysOfWeek,
-        monthlyPattern: current.monthlyPattern,
+        // A new rhythm (e.g. Fridays every other week -> 2nd and 4th Sundays)
+        // is a change of the same client's plan, so it stays one series.
+        frequency: (s.frequency as string) ?? current.frequency,
+        daysOfWeek: 'days' in s ? (s.days ? JSON.stringify(s.days) : null) : current.daysOfWeek,
+        monthlyPattern: 'monthlyPattern' in s ? (s.monthlyPattern ? JSON.stringify(s.monthlyPattern) : null) : current.monthlyPattern,
         customDates: current.customDates,
         startDate: effective,
         endDate: current.endDate ? iso(current.endDate) : null,
@@ -377,6 +379,8 @@ describe('roster load', () => {
       // the change updates it in place, so differing terms there are applied.)
       const days = (v: string | null) => JSON.stringify(v ? JSON.parse(v) : null)
       const same = days(body.daysOfWeek) === days(current.daysOfWeek)
+        && body.frequency === current.frequency
+        && days(body.monthlyPattern) === days(current.monthlyPattern)
         && body.defaultClientRate === current.defaultClientRate
         && body.defaultSubcontractorRate === current.defaultSubcontractorRate
         && body.subcontractorPayType === current.subcontractorPayType

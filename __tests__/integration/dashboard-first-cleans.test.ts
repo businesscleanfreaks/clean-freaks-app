@@ -79,6 +79,24 @@ describe('trials and first cleans on the dashboard', () => {
     expect(row).toMatchObject({ kind: 'FIRST_CLEAN', detail: `First clean ${format(day(10), 'EEEE, MMM d')}` })
   })
 
+  it('lists one-time clients and vendor jobs as one-off cleans, not a recurring client’s extra clean', async () => {
+    const sub = await prisma.subcontractor.create({ data: { name: 'Maria' } })
+    const vendor = await prisma.vendor.create({ data: { name: 'Carpet Co' } })
+    const recurring = await makeLocation('Recurring Co')
+    const plan = await makeSchedule(recurring.id, sub.id, day(1, 6), null, 100)
+    await visit(recurring.id, sub.id, plan.id, day(7))
+    await prisma.job.create({ data: { locationId: recurring.id, subcontractorId: sub.id, date: day(9), clientRate: 195, subcontractorRate: 120 } })
+    await prisma.job.create({ data: { locationId: recurring.id, vendorId: vendor.id, date: day(10), clientRate: 495, subcontractorRate: 350 } })
+    const oneTime = await makeLocation('One Time Co')
+    await prisma.job.create({ data: { locationId: oneTime.id, subcontractorId: sub.id, date: day(11), clientRate: 625, subcontractorRate: 500 } })
+
+    const res = await operations(
+      new Request(`http://test/ops?year=${MONTH.getUTCFullYear()}&month=${MONTH.getUTCMonth()}`) as never,
+    )
+    const body = await res.json() as { oneOffs: Array<{ clientName: string; clientAmount: number }> }
+    expect(body.oneOffs.map(o => `${o.clientName} ${o.clientAmount}`).sort()).toEqual(['One Time Co 625', 'Recurring Co 495'])
+  })
+
   it('a client back after a long gap is a first clean again', async () => {
     const sub = await prisma.subcontractor.create({ data: { name: 'Maria' } })
     const location = await makeLocation('Back Again Co')
