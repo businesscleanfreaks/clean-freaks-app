@@ -146,16 +146,41 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const trials = Array.from(launchMap.values()).map((item) => ({
-      id: item.id,
-      clientId: item.clientId,
-      clientName: item.clientName,
-      date: item.date.toISOString(),
-      kind: item.isTrial ? "TRIAL" : "FIRST_CLEAN",
-      detail: item.locationIds.size > 1
-        ? `${item.locationIds.size} locations starting ${format(item.date, "EEEE, MMM d")}`
-        : `${item.isTrial ? "Trial" : "First clean"} ${format(item.date, "EEEE, MMM d")}`,
-    }))
+    // A trial runs over several cleans, often across months: the card names
+    // its whole run, not only the first night ("Trial Oct 2" for a trial that
+    // runs to Nov 1, Josh Oct 23).
+    const trialClientIds = Array.from(launchMap.values()).filter(item => item.isTrial).map(item => item.clientId)
+    const trialRuns = trialClientIds.length === 0 ? [] : await prisma.job.findMany({
+      where: { isTrial: true, status: { not: "CANCELLED" }, location: { clientId: { in: trialClientIds } } },
+      select: { date: true, location: { select: { clientId: true } } },
+    })
+    const runOf = new Map<string, { first: Date; last: Date }>()
+    for (const job of trialRuns) {
+      const run = runOf.get(job.location.clientId)
+      runOf.set(job.location.clientId, {
+        first: run && run.first < job.date ? run.first : job.date,
+        last: run && run.last > job.date ? run.last : job.date,
+      })
+    }
+    // Service days are stored at noon UTC: read them as days, not instants.
+    const dayLabel = (d: Date, pattern: string) => format(new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()), pattern)
+
+    const trials = Array.from(launchMap.values()).map((item) => {
+      const run = item.isTrial ? runOf.get(item.clientId) : undefined
+      const starting = item.locationIds.size > 1
+        ? `${item.locationIds.size} locations starting ${dayLabel(item.date, "EEEE, MMM d")}`
+        : `${item.isTrial ? "Trial" : "First clean"} ${dayLabel(item.date, "EEEE, MMM d")}`
+      return {
+        id: item.id,
+        clientId: item.clientId,
+        clientName: item.clientName,
+        date: item.date.toISOString(),
+        kind: item.isTrial ? "TRIAL" : "FIRST_CLEAN",
+        detail: run && run.last.getTime() !== run.first.getTime()
+          ? `Trial ${dayLabel(run.first, "MMM d")} to ${dayLabel(run.last, "MMM d")}`
+          : starting,
+      }
+    })
 
     const manualCharges = jobs
       .filter((job) => {

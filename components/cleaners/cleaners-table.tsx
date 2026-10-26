@@ -34,6 +34,10 @@ interface AccountRow {
   locationName: string
   propertyType: string | null
   invoiceUnit: "PER_ACCOUNT" | "PER_CLEAN"
+  /** FLAT_RATE: the cleaner is paid the month once, however many cleans. */
+  payType: "FLAT_RATE" | "PER_CLEAN"
+  /** What the account's unpaid work comes to (lib/cleaner-payables accountOwed). */
+  owed: number
   clientHasPaid: boolean
   invoiceTally: { expected: number; received: number; complete: boolean }
   jobs: JobRow[]
@@ -428,7 +432,11 @@ export function CleanersTable({ period, onOpenProfile }: {
                 .sort((a, b) => a.clientName.localeCompare(b.clientName))
                 .map(a => {
                   const unpaid = a.jobs.filter(j => !j.paid)
-                  const amount = unpaid.reduce((s, j) => s + j.amount, 0)
+                  // The server's figure, the one the header and the payment
+                  // use. Adding up the cleans counted a flat month once per
+                  // clean: Dordick DTLA read 16 x $4,500 = $72,000 (Josh, Oct 23).
+                  const amount = a.owed
+                  const flat = a.payType === "FLAT_RATE"
                   const perClean = a.invoiceUnit === "PER_CLEAN"
                   const ticked = a.invoiceTally.received > 0 && a.invoiceTally.complete
                   return (
@@ -440,6 +448,7 @@ export function CleanersTable({ period, onOpenProfile }: {
                           {perClean
                             ? `${a.jobs.length} cleans · invoiced per clean`
                             : `${a.jobs.length} cleans · one invoice`}
+                          {flat && " · flat monthly"}
                         </span>
                       </div>
 
@@ -487,9 +496,19 @@ export function CleanersTable({ period, onOpenProfile }: {
                         )}
                       </div>
 
-                      <span className="w-[70px] flex-none text-[11px] font-semibold text-[#9a9fa4]">
-                        {unpaid[0] ? shortDate(unpaid[0].date) : "–"}
-                      </span>
+                      {/* Paid with the rest of the cleaner's month, so due when
+                          the header says. It showed the first clean's date. */}
+                      {(() => {
+                        if (unpaid.length === 0) {
+                          return <span className="w-[70px] flex-none text-[11px] font-semibold text-[#9a9fa4]">–</span>
+                        }
+                        const d = dueLabel(period, c.payByDay, new Date())
+                        return (
+                          <span className="w-[70px] flex-none text-[11px]" style={{ color: d.color, fontWeight: d.weight }}>
+                            {d.label}
+                          </span>
+                        )
+                      })()}
 
                       <div className="flex w-[92px] flex-none justify-end">
                         <StateCell jobs={unpaid} payByDay={c.payByDay} />
@@ -562,7 +581,7 @@ export function CleanersTable({ period, onOpenProfile }: {
                               <button
                                 type="button"
                                 onClick={e => { e.stopPropagation(); payOneJob(c, j) }}
-                                title="Mark just this clean paid"
+                                title={flat && j.kind !== "addon" ? "Pays the month's flat pay" : "Mark just this clean paid"}
                                 className="rounded-full px-2.5 py-1 text-[11px] font-extrabold"
                                 style={{ color: "#0b7a4e", background: "#e9f7ef", border: "1px solid #bfe4cd" }}
                               >
@@ -580,8 +599,10 @@ export function CleanersTable({ period, onOpenProfile }: {
                           <span
                             className="w-[84px] flex-none text-right text-[11.5px] font-bold tabular-nums"
                             style={{ color: j.paid ? "#b6bbc0" : "#3f4347" }}
+                            title={flat && j.kind !== "addon" ? "Part of the month's flat pay" : undefined}
                           >
-                            {formatCurrency(j.amount)}
+                            {/* A flat clean carries the month's pay, not its own. */}
+                            {flat && j.kind !== "addon" && !j.cancelled ? "in month" : formatCurrency(j.amount)}
                           </span>
                           <span className="w-[40px] flex-none" />
                         </div>

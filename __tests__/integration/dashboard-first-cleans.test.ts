@@ -69,6 +69,21 @@ describe('trials and first cleans on the dashboard', () => {
     expect((await firstCleans()).map(t => t.clientName)).not.toContain('Carrying On Co')
   })
 
+  it('a trial names its whole run, into the next month', async () => {
+    // The Beehive: "Trial Oct 2" on a trial that runs Oct 2 to Nov 1 (Josh, Oct 23).
+    const sub = await prisma.subcontractor.create({ data: { name: 'Maggie' } })
+    const location = await makeLocation('Trial Run Co')
+    const schedule = await makeSchedule(location.id, sub.id, day(2), null, 100)
+    for (const d of [day(2), day(9), day(16)]) {
+      await prisma.job.create({ data: { locationId: location.id, subcontractorId: sub.id, scheduleId: schedule.id, date: d, clientRate: 100, subcontractorRate: 65, isTrial: true } })
+    }
+    const nextMonth = new Date(Date.UTC(MONTH.getUTCFullYear(), MONTH.getUTCMonth() + 1, 1, 12))
+    await prisma.job.create({ data: { locationId: location.id, subcontractorId: sub.id, scheduleId: schedule.id, date: nextMonth, clientRate: 100, subcontractorRate: 65, isTrial: true } })
+
+    const row = (await firstCleans()).find(t => t.clientName === 'Trial Run Co')
+    expect(row).toMatchObject({ kind: 'TRIAL', detail: `Trial ${format(day(2), 'MMM d')} to ${format(nextMonth, 'MMM d')}` })
+  })
+
   it('a new client is a first clean, with its date', async () => {
     const sub = await prisma.subcontractor.create({ data: { name: 'Maria' } })
     const location = await makeLocation('Brand New Co')
