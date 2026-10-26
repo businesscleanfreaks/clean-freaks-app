@@ -5,6 +5,8 @@ import { businessDayKey } from "@/lib/business-time"
 import { buildClientListFacts, type FactSchedule } from "@/lib/client-listing-facts"
 import { areaFromAddress, firstArea } from "@/lib/address-area"
 import { photoUrl } from "@/lib/photos"
+import { currentMonthPeriod, monthTotalsByClient } from "@/lib/month-figures"
+import { totalsFor } from "@/lib/dashboard-period"
 
 export const dynamic = 'force-dynamic'
 
@@ -16,6 +18,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
  * Each client's status and money line are worked out HERE, from its schedules
  * and visits, by lib/client-listing-facts.ts · the page only formats them. This
  * used to send every job of every location to the browser and classify there.
+ * The money is this month's, from lib/month-figures.ts: the Dashboard's figure.
  *
  * Read-only: it does not run the job-generation pass, so opening the Clients
  * page never writes anything. Upcoming cleans already exist from the daily
@@ -36,7 +39,7 @@ export async function GET() {
     const today = new Date(`${todayKey}T12:00:00.000Z`)
     const dayStart = new Date(`${todayKey}T00:00:00.000Z`)
 
-    const [clients, lastByLocation, nextByLocation, nearbyVisits] = await Promise.all([
+    const [clients, lastByLocation, nextByLocation, nearbyVisits, thisMonth] = await Promise.all([
       prisma.client.findMany({
         select: {
           id: true,
@@ -117,6 +120,8 @@ export async function GET() {
         },
         orderBy: { date: 'asc' },
       }),
+      // This month's money, the figure the Dashboard shows (lib/month-figures.ts).
+      monthTotalsByClient(currentMonthPeriod()),
     ])
 
     const lastMap = new Map(lastByLocation.map(r => [r.locationId, r._max.date]))
@@ -196,6 +201,7 @@ export async function GET() {
         primaryArea: area,
         listing: {
           facts,
+          month: totalsFor(thisMonth, client.id),
           cleaner,
           contactName: primaryContact?.name ?? client.communicationContactName ?? null,
           contactRole: primaryContact?.billingRole ?? null,

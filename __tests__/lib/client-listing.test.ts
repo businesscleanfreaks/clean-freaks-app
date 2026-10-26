@@ -97,66 +97,91 @@ describe("which tab a client lands in", () => {
   })
 })
 
+const month = (revenue: number, jobCount = revenue > 0 ? 1 : 0) => ({ revenue, cleanerCost: 0, jobCount })
+const NONE = month(0)
+
 describe("what each row says", () => {
-  it("shows a per-clean client's month and its visit price", () => {
+  it("shows a per-clean client's actual month, not an average one", () => {
+    // Bad Ladder: an "average month" read $1,452 while October's cleans were
+    // $1,507.50 on the Dashboard and Josh's sheet (Oct 23).
     const d = clientListDisplay(
-      facts({ hasRecurringSchedule: true, monthlyRecurring: 1449.2, payType: "PER_CLEAN", rate: 167.5, scheduleText: "2x Weekly: Tue, Fri" }),
+      facts({ hasRecurringSchedule: true, monthlyRecurring: 1452, payType: "PER_CLEAN", rate: 167.5, scheduleText: "2x Weekly: Tue, Fri" }),
       TODAY,
+      month(1507.5, 9),
     )
-    expect(d.money).toBe("$1,449")
+    expect(d.money).toBe("$1,508")
     expect(d.rateSub).toBe("$167.50/clean")
     expect(d.scheduleLine).toBe("2x Weekly: Tue, Fri")
   })
 
-  it("shows a flat-rate client as flat monthly", () => {
-    const d = clientListDisplay(facts({ hasRecurringSchedule: true, monthlyRecurring: 2050, payType: "FLAT_RATE", rate: 2050 }), TODAY)
-    expect(d.money).toBe("$2,050")
+  it("shows a flat-rate client's month with its add-ons", () => {
+    const d = clientListDisplay(facts({ hasRecurringSchedule: true, monthlyRecurring: 5000, payType: "FLAT_RATE", rate: 5000 }), TODAY, month(5155, 20))
+    expect(d.money).toBe("$5,155")
     expect(d.rateSub).toBe("flat monthly")
   })
 
-  it("greys out a paused client and says what it was worth", () => {
-    const d = clientListDisplay(facts({ pausedNow: true, pausedMonthly: 1200, scheduleText: "Weekly: Thu" }), TODAY)
+  it("shows what a paused client did this month, and what it was worth", () => {
+    const d = clientListDisplay(facts({ pausedNow: true, pausedMonthly: 1200, scheduleText: "Weekly: Thu" }), TODAY, month(569, 2))
     expect(d.scheduleLine).toBe("Paused · was Weekly: Thu")
-    expect(d.money).toBe("–")
-    expect(d.moneyMuted).toBe(true)
-    expect(d.rateSub).toBe("was $1,200/mo")
+    expect(d.money).toBe("$569")
+    expect(d.moneyMuted).toBe(false)
+    expect(d.rateSub).toBe("paused · was $1,200/mo")
   })
 
-  it("names the next visit for an as-needed client", () => {
-    const d = clientListDisplay(facts({ hasAnyVisits: true, nextVisit: day(10, 3), visitRate: 250, trailing90: 1200 }), TODAY)
+  it("greys out a paused client with nothing this month", () => {
+    const d = clientListDisplay(facts({ pausedNow: true, pausedMonthly: 1200 }), TODAY, NONE)
+    expect(d.money).toBe("–")
+    expect(d.moneyMuted).toBe(true)
+  })
+
+  it("shows a trial's month", () => {
+    const d = clientListDisplay(facts({ isTrial: true, payType: "FLAT_RATE", visitRate: 4375 }), TODAY, month(4375, 14))
+    expect(d.money).toBe("$4,375")
+    expect(d.rateSub).toBe("trial · flat monthly")
+  })
+
+  it("names the next visit for an as-needed client, with its price per clean", () => {
+    const d = clientListDisplay(facts({ hasAnyVisits: true, payType: "PER_CLEAN", nextVisit: day(10, 3), visitRate: 250, trailing90: 1200 }), TODAY, month(250))
     expect(d.scheduleLine).toBe("As-needed · next Oct 3")
     expect(d.money).toBe("$250")
-    expect(d.rateSub).toBe("last 90d $1.2k")
+    expect(d.rateSub).toBe("$250/clean")
+  })
+
+  it("never calls a flat client's visit price a per-clean price", () => {
+    // Knox: flat $1,045 a month read "$1,045/clean" once its schedule ended.
+    const d = clientListDisplay(facts({ hasAnyVisits: true, payType: "FLAT_RATE", lastVisit: day(9, 7), visitRate: 1045, trailing90: 1045 }), TODAY, NONE)
+    expect(d.money).toBe("–")
+    expect(d.rateSub).toBe("last 90d $1k")
   })
 
   it("falls back to the last visit when nothing is booked", () => {
-    const d = clientListDisplay(facts({ hasAnyVisits: true, lastVisit: day(8, 14), visitRate: 180 }), TODAY)
+    const d = clientListDisplay(facts({ hasAnyVisits: true, lastVisit: day(8, 14) }), TODAY, NONE)
     expect(d.scheduleLine).toBe("As-needed · last Aug 14")
     expect(d.rateSub).toBe("per visit")
   })
 
   it("says a brand-new client has not been scheduled yet", () => {
-    const d = clientListDisplay(facts(), TODAY)
+    const d = clientListDisplay(facts(), TODAY, NONE)
     expect(d.scheduleLine).toBe("Inactive · not scheduled yet")
     expect(d.moneyMuted).toBe(true)
   })
 
   it("names the last visit for a lapsed client", () => {
-    const d = clientListDisplay(facts({ hasAnyVisits: true, lastVisit: day(3, 3) }), TODAY)
+    const d = clientListDisplay(facts({ hasAnyVisits: true, lastVisit: day(3, 3) }), TODAY, NONE)
     expect(d.scheduleLine).toBe("Inactive · last Mar 3")
   })
 
   it("reads visit dates as days, not instants", () => {
     // Stored at noon UTC; formatted in the server's zone they would slide.
-    const d = clientListDisplay(facts({ hasAnyVisits: true, nextVisit: "2026-10-01T12:00:00.000Z" }), TODAY)
+    const d = clientListDisplay(facts({ hasAnyVisits: true, nextVisit: "2026-10-01T12:00:00.000Z" }), TODAY, NONE)
     expect(d.scheduleLine).toBe("As-needed · next Oct 1")
   })
 })
 
 describe("the cleaner groups", () => {
   it("describe client billing, not the cleaner's pay", () => {
-    expect(cleanerGroupMeta(17, 23480)).toBe("17 clients · $23.5k/mo billed to clients")
-    expect(cleanerGroupMeta(1, 840)).toBe("1 client · $840/mo billed to clients")
+    expect(cleanerGroupMeta(17, 23480)).toBe("17 clients · $23.5k billed this month")
+    expect(cleanerGroupMeta(1, 840)).toBe("1 client · $840 billed this month")
   })
 
   it("sort by what they bill, with Unassigned last", () => {

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/db"
-import { startOfMonth, endOfMonth, startOfDay, format } from "date-fns"
+import { format } from "date-fns"
 import { formatFrequency, formatPayType, getAvgOccurrencesPerMonth } from "@/lib/frequency-utils"
 import { logger } from "@/lib/logger"
 import { handleApiError } from "@/lib/api-error-handler"
@@ -10,7 +10,8 @@ import { projectSingleScheduleForMonth, type ProjectableSchedule } from "@/lib/s
 import { getAverageScheduleOccurrencesPerMonth } from "@/lib/schedule-averages"
 import { getPrimaryScheduleForDisplay, getScheduleLifecycle, sortSchedulesForDisplay } from "@/lib/schedule-timing"
 import { ensureOperationalDataForDateRange } from "@/lib/operational-reconciliation"
-import { periodTotalsByClient, totalsFor, periodBasis, type PeriodJob } from '@/lib/dashboard-period'
+import { periodTotalsByClient, totalsFor, periodBasis } from '@/lib/dashboard-period'
+import { monthPeriod, monthVisits, toPeriodJobs } from '@/lib/month-figures'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,10 +24,9 @@ export async function GET(request: NextRequest) {
     const year = parseInt(searchParams.get("year") || businessNow().getFullYear().toString())
     const month = parseInt(searchParams.get("month") || businessNow().getMonth().toString())
 
-    const periodStart = startOfMonth(new Date(year, month, 1))
-    const periodEnd = endOfMonth(new Date(year, month, 1))
     const now = businessNow()
-    const isPastMonth = periodEnd < startOfDay(now)
+    const period = monthPeriod(year, month, now)
+    const { periodStart, periodEnd, isPastMonth } = period
     // The current month is counted from its visits too, done and still to
     // come, not projected from the schedules: a projection cannot see skips,
     // moved cleans, one-off jobs or a plan that changed partway through, so
@@ -66,24 +66,9 @@ export async function GET(request: NextRequest) {
 
     logger.debug(`[client-overview] Found ${clients.length} clients`)
 
-    // For past months, fetch actual job records and group by client-schedule
-    const pastJobInclude = {
-      location: { include: { client: true } },
-      schedule: { include: { recurringAddOnServices: { where: { isRecurring: true as const } } } },
-      addOnServices: true,
-    } as const
-
-    const pastJobs = fromVisits
-      ? await prisma.job.findMany({
-          where: {
-            date: { gte: periodStart, lte: periodEnd },
-            // A past month counts what was done; the current one also counts
-            // what is still scheduled. Skipped (cancelled) visits never count.
-            status: { in: isPastMonth ? ['COMPLETED'] : ['COMPLETED', 'SCHEDULED'] },
-          },
-          include: pastJobInclude,
-        })
-      : []
+    // The month's visits, the same ones the Clients list and the profile count
+    // (lib/month-figures.ts), grouped by client-schedule below.
+    const pastJobs = fromVisits ? await monthVisits(period) : []
 
     type PastJob = typeof pastJobs[number]
     const jobsByClientSchedule = new Map<string, PastJob[]>()
@@ -103,19 +88,7 @@ export async function GET(request: NextRequest) {
     // The month's figures, from the month's work. Grouped by the schedule each
     // job was actually on · taken from the job, so a schedule that has since
     // ended still counts the month it worked.
-    const periodTotalsByClient_result = periodTotalsByClient(
-      pastJobs.map((job): PeriodJob => ({
-        id: job.id,
-        clientId: job.location.clientId,
-        scheduleId: job.scheduleId,
-        clientRate: job.clientRate,
-        subcontractorRate: job.subcontractorRate,
-        clientPayType: job.schedule?.clientPayType ?? null,
-        subcontractorPayType: job.schedule?.subcontractorPayType ?? null,
-        recurringAddOns: job.schedule?.recurringAddOnServices ?? [],
-        jobAddOns: job.addOnServices,
-      }))
-    )
+    const periodTotalsByClient_result = periodTotalsByClient(toPeriodJobs(pastJobs))
 
     // Calculate AVG and Period data for each client
     const clientData = clients.map(client => {

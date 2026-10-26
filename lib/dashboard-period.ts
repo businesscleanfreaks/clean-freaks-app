@@ -36,6 +36,14 @@ export interface PeriodJob {
   recurringAddOns: readonly { clientRate: number; subcontractorRate: number }[]
   /** Add-ons on this particular clean. */
   jobAddOns: readonly { clientRate: number; subcontractorRate: number }[]
+  /** The service day. The latest clean's terms bill a flat month. */
+  date?: Date
+  /**
+   * The service this schedule interval belongs to, when "change going forward"
+   * or a pause split one service into several intervals (lib/flat-rate-groups).
+   * Defaults to the schedule itself.
+   */
+  serviceId?: string
 }
 
 export interface PeriodTotals {
@@ -47,13 +55,28 @@ export interface PeriodTotals {
 const empty = (): PeriodTotals => ({ revenue: 0, cleanerCost: 0, jobCount: 0 })
 const round = (n: number) => Math.round(n * 100) / 100
 
+/** The rate most cleans carry; on a tie, the later clean's. */
+function usualRate(rates: readonly number[]): number {
+  const counts = new Map<number, number>()
+  let best = rates[rates.length - 1] ?? 0
+  for (const rate of rates) {
+    const n = (counts.get(rate) ?? 0) + 1
+    counts.set(rate, n)
+    if (n >= (counts.get(best) ?? 0)) best = rate
+  }
+  return best
+}
+
 /**
  * The period figures for each client, keyed by client id.
  *
- * Flat-rate work counts its rate once per schedule for the month, however many
+ * Flat-rate work counts its rate once per service for the month, however many
  * cleans happened; per-clean work counts every clean. One-off work is per job.
- * Grouping is by the SCHEDULE THE JOB WAS ON, taken from the job itself, so a
- * schedule that has since ended still contributes the month it worked.
+ * Grouping is by the SERVICE THE JOB WAS ON, taken from the job itself, so a
+ * schedule that has since ended still contributes the month it worked, and a
+ * service whose terms changed mid-month counts once, on the terms of its
+ * latest clean (Josh's rule: the new price applies to the whole month). It
+ * used to take the first job the database happened to return.
  */
 export function periodTotalsByClient(jobs: readonly PeriodJob[]): Map<string, PeriodTotals> {
   const byClient = new Map<string, PeriodTotals>()
@@ -65,7 +88,7 @@ export function periodTotalsByClient(jobs: readonly PeriodJob[]): Map<string, Pe
       oneOffs.push(job)
       continue
     }
-    const key = `${job.clientId}|${job.scheduleId}`
+    const key = `${job.clientId}|${job.serviceId ?? job.scheduleId}`
     bySchedule.set(key, [...(bySchedule.get(key) ?? []), job])
   }
 
@@ -78,20 +101,27 @@ export function periodTotalsByClient(jobs: readonly PeriodJob[]): Map<string, Pe
   }
 
   for (const group of bySchedule.values()) {
-    const first = group[0]
+    // The terms in force at the end of the month: the schedule interval of the
+    // latest clean, at the rate most of that interval's cleans carry, so one
+    // substitute's pay or a one-visit price does not become the month's.
+    const last = group.reduce((latest, j) =>
+      j.date && latest.date && j.date.getTime() > latest.date.getTime() ? j : latest)
+    const interval = group
+      .filter(j => j.scheduleId === last.scheduleId)
+      .sort((a, b) => (a.date?.getTime() ?? 0) - (b.date?.getTime() ?? 0))
 
-    const revenue = first.clientPayType === "FLAT_RATE"
-      ? first.clientRate
+    const revenue = last.clientPayType === "FLAT_RATE"
+      ? usualRate(interval.map(j => j.clientRate))
       : group.reduce((sum, j) => sum + j.clientRate, 0)
 
-    const cleanerCost = first.subcontractorPayType === "FLAT_RATE"
-      ? first.subcontractorRate
+    const cleanerCost = last.subcontractorPayType === "FLAT_RATE"
+      ? usualRate(interval.map(j => j.subcontractorRate))
       : group.reduce((sum, j) => sum + j.subcontractorRate, 0)
 
     // A recurring add-on is a monthly arrangement, so it counts once for the
     // month the schedule worked, not once per clean.
-    const recurringRevenue = first.recurringAddOns.reduce((sum, a) => sum + a.clientRate, 0)
-    const recurringCost = first.recurringAddOns.reduce((sum, a) => sum + a.subcontractorRate, 0)
+    const recurringRevenue = last.recurringAddOns.reduce((sum, a) => sum + a.clientRate, 0)
+    const recurringCost = last.recurringAddOns.reduce((sum, a) => sum + a.subcontractorRate, 0)
 
     const jobAddOnRevenue = group.reduce(
       (sum, j) => sum + j.jobAddOns.reduce((s, a) => s + a.clientRate, 0), 0)
@@ -99,7 +129,7 @@ export function periodTotalsByClient(jobs: readonly PeriodJob[]): Map<string, Pe
       (sum, j) => sum + j.jobAddOns.reduce((s, a) => s + a.subcontractorRate, 0), 0)
 
     add(
-      first.clientId,
+      last.clientId,
       revenue + recurringRevenue + jobAddOnRevenue,
       cleanerCost + recurringCost + jobAddOnCost,
       group.length,

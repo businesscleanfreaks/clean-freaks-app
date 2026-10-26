@@ -75,6 +75,51 @@ describe("a past month is computed from the work that happened", () => {
   })
 })
 
+describe("a flat month whose terms changed", () => {
+  const flat = { clientPayType: "FLAT_RATE", subcontractorPayType: "FLAT_RATE" }
+  const oct = (d: number) => new Date(Date.UTC(2026, 9, d, 12))
+
+  it("counts a mid-month price change once, at the new price", () => {
+    // "Change going forward" on Oct 15 ends one interval and starts another;
+    // both are one service (serviceId), and the new price bills the month.
+    const totals = totalsFor(periodTotalsByClient([
+      job({ id: "a", ...flat, scheduleId: "old", serviceId: "old", date: oct(7), clientRate: 2050, subcontractorRate: 1400 }),
+      job({ id: "c", ...flat, scheduleId: "new", serviceId: "old", date: oct(21), clientRate: 2200, subcontractorRate: 1500 }),
+      job({ id: "b", ...flat, scheduleId: "old", serviceId: "old", date: oct(14), clientRate: 2050, subcontractorRate: 1400 }),
+    ]), "client-1")
+    expect(totals).toEqual({ revenue: 2200, cleanerCost: 1500, jobCount: 3 })
+  })
+
+  it("keeps the usual pay when a substitute did the last clean", () => {
+    const totals = totalsFor(periodTotalsByClient([
+      job({ id: "a", ...flat, date: oct(7), clientRate: 3925, subcontractorRate: 2800 }),
+      job({ id: "b", ...flat, date: oct(14), clientRate: 3925, subcontractorRate: 2800 }),
+      job({ id: "c", ...flat, date: oct(28), clientRate: 3925, subcontractorRate: 300 }),
+    ]), "client-1")
+    expect(totals.cleanerCost).toBe(2800)
+  })
+
+  it("does not depend on the order the cleans arrive in", () => {
+    const cleans = [
+      job({ id: "a", ...flat, date: oct(1), clientRate: 3925, subcontractorRate: 300 }),
+      job({ id: "b", ...flat, date: oct(8), clientRate: 3925, subcontractorRate: 2800 }),
+      job({ id: "c", ...flat, date: oct(15), clientRate: 3925, subcontractorRate: 2800 }),
+    ]
+    const forward = totalsFor(periodTotalsByClient(cleans), "client-1")
+    const backward = totalsFor(periodTotalsByClient([...cleans].reverse()), "client-1")
+    expect(forward).toEqual(backward)
+    expect(forward.cleanerCost).toBe(2800)
+  })
+
+  it("keeps separate services at one client separate", () => {
+    const totals = totalsFor(periodTotalsByClient([
+      job({ id: "a", ...flat, scheduleId: "weekly", serviceId: "weekly", date: oct(7), clientRate: 2000, subcontractorRate: 1200 }),
+      job({ id: "b", ...flat, scheduleId: "deep", serviceId: "deep", date: oct(9), clientRate: 500, subcontractorRate: 300 }),
+    ]), "client-1")
+    expect(totals.revenue).toBe(2500)
+  })
+})
+
 describe("one-off work", () => {
   it("counts even when the client has no recurring schedule at all", () => {
     // The reported defect: a client with no active schedule returned null

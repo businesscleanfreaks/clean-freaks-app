@@ -1,0 +1,100 @@
+/**
+ * A month's money for each client, from that month's visits.
+ *
+ * The one figure the Dashboard, the Clients list and the client profile all
+ * show for a month. They used to work it out three ways · the list from an
+ * "average month" of the schedule, the profile without add-ons and blank for
+ * trials and pauses · so Everybody Gym read $5,155, $5,000 and $5,000 on three
+ * screens (Josh, Oct 23). They now all read this.
+ *
+ * A past month counts what was done; the current month also counts what is
+ * still scheduled. Skipped (cancelled) visits never count. How flat-rate work
+ * and add-ons count is lib/dashboard-period.ts (periodTotalsByClient).
+ */
+
+import { endOfMonth, startOfMonth, startOfDay } from "date-fns"
+import { prisma } from "./db"
+import { businessNow } from "./business-time"
+import { periodTotalsByClient, type PeriodJob, type PeriodTotals } from "./dashboard-period"
+import { flatBillingGroups } from "./flat-rate-groups"
+
+export interface MonthPeriod {
+  periodStart: Date
+  periodEnd: Date
+  isPastMonth: boolean
+}
+
+/** A calendar month (0-based, as the Dashboard sends it), framed as the Dashboard frames it. */
+export function monthPeriod(year: number, month: number, now: Date = businessNow()): MonthPeriod {
+  const periodStart = startOfMonth(new Date(year, month, 1))
+  const periodEnd = endOfMonth(new Date(year, month, 1))
+  return { periodStart, periodEnd, isPastMonth: periodEnd < startOfDay(now) }
+}
+
+/** This month in Los Angeles. */
+export function currentMonthPeriod(now: Date = businessNow()): MonthPeriod {
+  return monthPeriod(now.getFullYear(), now.getMonth(), now)
+}
+
+export const monthVisitInclude = {
+  location: { include: { client: true } },
+  schedule: { include: { recurringAddOnServices: { where: { isRecurring: true as const } } } },
+  addOnServices: true,
+} as const
+
+/** The visits a month's figures are made of. */
+export function monthVisits(period: MonthPeriod, clientIds?: readonly string[]) {
+  return prisma.job.findMany({
+    where: {
+      date: { gte: period.periodStart, lte: period.periodEnd },
+      status: { in: period.isPastMonth ? ["COMPLETED"] : ["COMPLETED", "SCHEDULED"] },
+      ...(clientIds ? { location: { clientId: { in: [...clientIds] } } } : {}),
+    },
+    include: monthVisitInclude,
+  })
+}
+
+type MonthVisit = Awaited<ReturnType<typeof monthVisits>>[number]
+
+/**
+ * The visits as the figures read them. Schedule intervals that are one
+ * service · split by "change going forward" or a pause, on the same pay terms
+ * · share a service id, so a flat month counts once (lib/flat-rate-groups).
+ */
+export function toPeriodJobs(visits: readonly MonthVisit[]): PeriodJob[] {
+  const schedulesByService = new Map<string, Map<string, NonNullable<MonthVisit["schedule"]>>>()
+  for (const v of visits) {
+    if (!v.schedule) continue
+    const key = `${v.locationId}|${v.schedule.clientPayType}|${v.schedule.subcontractorPayType}`
+    const list = schedulesByService.get(key) ?? new Map()
+    list.set(v.schedule.id, v.schedule)
+    schedulesByService.set(key, list)
+  }
+  const serviceOf = new Map<string, string>()
+  for (const list of schedulesByService.values()) {
+    flatBillingGroups([...list.values()]).forEach((group, id) => serviceOf.set(id, group))
+  }
+
+  return visits.map(job => ({
+    id: job.id,
+    clientId: job.location.clientId,
+    scheduleId: job.scheduleId,
+    clientRate: job.clientRate,
+    subcontractorRate: job.subcontractorRate,
+    clientPayType: job.schedule?.clientPayType ?? null,
+    subcontractorPayType: job.schedule?.subcontractorPayType ?? null,
+    recurringAddOns: job.schedule?.recurringAddOnServices ?? [],
+    jobAddOns: job.addOnServices,
+    date: job.date,
+    serviceId: job.scheduleId ? serviceOf.get(job.scheduleId) : undefined,
+  }))
+}
+
+/** Each client's figures for the month, keyed by client id. */
+export async function monthTotalsByClient(
+  period: MonthPeriod,
+  clientIds?: readonly string[],
+): Promise<Map<string, PeriodTotals>> {
+  const visits = await monthVisits(period, clientIds)
+  return periodTotalsByClient(toPeriodJobs(visits))
+}

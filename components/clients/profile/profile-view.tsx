@@ -8,7 +8,7 @@ import { PauseServiceModal } from "../cockpit/pause-service-modal"
 import { TrialStatusPanel } from "../cockpit/trial-status-panel"
 import type { ClientWithDetails } from "@/lib/types"
 import type { ClientListFactResult } from "@/lib/client-listing-facts"
-import { deriveClientStatus, STATUS_META } from "@/lib/client-listing"
+import { deriveClientStatus, STATUS_META, type ClientMonthFigure } from "@/lib/client-listing"
 import { businessDayKey } from "@/lib/business-time"
 import {
   arrivalInfo,
@@ -16,9 +16,8 @@ import {
   descriptorLine,
   headerFigures,
   money,
-  monthMoney,
+  monthMoneyFrom,
   scheduleHeadline,
-  type MonthMoneyLocation,
   type ProfileInvoice,
 } from "@/lib/client-profile"
 import { showApiError, showError, showSuccess } from "@/lib/toast"
@@ -37,7 +36,7 @@ import { photoUrl } from "@/lib/photos"
  */
 
 type Tab = "overview" | "billing" | "history"
-type ProfileClient = ClientWithDetails & { listing?: ClientListFactResult }
+type ProfileClient = ClientWithDetails & { listing?: ClientListFactResult & { month: ClientMonthFigure } }
 
 // Old deep links (?tab=schedule, ?tab=invoices…) land on the tab that now holds them.
 const TAB_ALIAS: Record<string, Tab> = {
@@ -66,29 +65,6 @@ function jobTime(job: ProfileJob): string {
     startWindowEnd: job.startWindowEnd,
   })
   return a.tag === "Flexible" ? "Anytime" : a.line.replace(/^Arrives at /, "").replace(/^Anytime /, "")
-}
-
-function toMoneyLocations(client: ClientWithDetails): MonthMoneyLocation[] {
-  const d = (v: Date | string | null | undefined) => (v ? new Date(v) : null)
-  return client.locations.map(loc => ({
-    schedules: (loc.schedules || []).filter(s => s.isActive).map(s => ({
-      id: s.id,
-      startDate: new Date(s.startDate),
-      endDate: d(s.endDate),
-      cadenceAnchor: d(s.cadenceAnchor),
-      pauseFrom: d(s.pauseFrom),
-      pauseTo: d(s.pauseTo),
-      frequency: s.frequency,
-      daysOfWeek: s.daysOfWeek,
-      monthlyPattern: s.monthlyPattern,
-      customDates: s.customDates,
-      defaultClientRate: s.defaultClientRate,
-      defaultSubcontractorRate: s.defaultSubcontractorRate,
-      clientPayType: s.clientPayType,
-      subcontractorPayType: s.subcontractorPayType,
-    })),
-    jobs: (loc.jobs || []).map(j => ({ date: j.date, status: j.status, scheduleId: j.scheduleId, clientRate: j.clientRate, subcontractorRate: j.subcontractorRate })),
-  }))
 }
 
 export function ProfileView({ client: initialClient, onDataChange }: { client: ClientWithDetails; onDataChange?: () => void }) {
@@ -120,7 +96,8 @@ export function ProfileView({ client: initialClient, onDataChange }: { client: C
   const listing = client.listing
   const status = listing ? deriveClientStatus(listing.facts, today) : client.isActive ? "recurring" : "inactive"
   const meta = STATUS_META[status]
-  const month = useMemo(() => monthMoney(toMoneyLocations(client), today), [client, today])
+  // This month's money as the Dashboard and the Clients list show it.
+  const month = monthMoneyFrom(listing?.month ?? { revenue: 0, cleanerCost: 0 })
   const figures = listing ? headerFigures(status, listing.facts, month) : null
   const descriptor = listing ? descriptorLine(status, listing.facts, client.locations.length, client.startDate ?? client.createdAt) : ""
   const invoices = (client.invoices || []) as ProfileInvoice[]

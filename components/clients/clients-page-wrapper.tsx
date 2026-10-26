@@ -18,6 +18,7 @@ import {
   statusInTab,
   STATUS_META,
   type ClientListFacts,
+  type ClientMonthFigure,
   type ClientListStatus,
   type ClientListTab,
 } from "@/lib/client-listing"
@@ -57,6 +58,8 @@ interface ClientData {
   primaryArea: string
   listing: {
     facts: ClientListFacts
+    /** This month's money, the Dashboard's figure. */
+    month: ClientMonthFigure
     cleaner: string
     contactName: string | null
     contactRole: string | null
@@ -109,7 +112,7 @@ interface ListRow {
   money: string
   moneyMuted: boolean
   rateSub: string
-  /** Committed monthly revenue, for the cleaner group totals. */
+  /** This month's revenue, for the cleaner group totals. */
   monthly: number
   contactName: string
   contactRole: string
@@ -124,8 +127,8 @@ const cleanerHex = (name: string) =>
   getCleanerColorInfo(name && name !== "Unassigned" && name !== "Mixed" ? name : null).hex
 
 function toRow(client: ClientData, today: Date): ListRow {
-  const { facts, cleaner, contactName, contactRole, photoUrl, contactPhotoUrl } = client.listing
-  const display = clientListDisplay(facts, today)
+  const { facts, month, cleaner, contactName, contactRole, photoUrl, contactPhotoUrl } = client.listing
+  const display = clientListDisplay(facts, today, month)
   const locationCount = client.locations.length
   const area = client.primaryArea || ""
   const subLine = [locationCount > 1 ? `${locationCount} locations` : "", area].filter(Boolean).join(" · ")
@@ -144,7 +147,7 @@ function toRow(client: ClientData, today: Date): ListRow {
     money: display.money,
     moneyMuted: display.moneyMuted,
     rateSub: display.rateSub,
-    monthly: display.status === "recurring" ? facts.monthlyRecurring : 0,
+    monthly: month.revenue,
     contactName: contactName || "–",
     contactRole: contactRole || "",
     photoUrl: photoUrl ?? null,
@@ -246,7 +249,7 @@ function AzView({ rows, onOpen }: { rows: ListRow[]; onOpen: (id: string) => voi
         <span style={COLUMN_LABEL}>Client</span>
         <span style={COLUMN_LABEL}>Cleaner</span>
         <span style={COLUMN_LABEL}>Schedule</span>
-        <span style={{ ...COLUMN_LABEL, textAlign: "right" }}>Revenue</span>
+        <span style={{ ...COLUMN_LABEL, textAlign: "right" }}>This month</span>
       </div>
       <div className="cfcl-card">
         {rows.map(row => (

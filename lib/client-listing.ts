@@ -39,7 +39,7 @@ export interface ClientListFacts {
   pausedNow: boolean
   /** Has a schedule that is current or starting soon. */
   hasRecurringSchedule: boolean
-  /** Committed monthly revenue from current schedules, add-ons excluded. */
+  /** An average month of the current schedules, add-ons excluded. Not shown: the list shows this month (lib/month-figures.ts). */
   monthlyRecurring: number
   /** What the paused schedule was worth monthly, for "was $X/mo". */
   pausedMonthly: number
@@ -58,6 +58,13 @@ export interface ClientListFacts {
   /** Revenue from visits in the 90 days before today. */
   trailing90: number
   hasAnyVisits: boolean
+}
+
+/** A client's money for this month (lib/month-figures.ts). */
+export interface ClientMonthFigure {
+  revenue: number
+  cleanerCost: number
+  jobCount: number
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -137,17 +144,28 @@ export interface ClientListDisplay {
   rateSub: string
 }
 
-export function clientListDisplay(facts: ClientListFacts, today: Date): ClientListDisplay {
+/**
+ * The revenue column is THIS MONTH's money for every status: the Dashboard's
+ * figure, from the month's visits (lib/month-figures.ts). It used to be an
+ * "average month" worked out from the schedule for recurring clients and a
+ * visit price for the rest, so it disagreed with the Dashboard for most
+ * per-clean clients and showed a flat client's month as a per-clean price.
+ */
+export function clientListDisplay(facts: ClientListFacts, today: Date, month: ClientMonthFigure): ClientListDisplay {
   const status = deriveClientStatus(facts, today)
   const base = { status, statusLabel: STATUS_META[status].label }
   const isFlat = facts.payType === "FLAT_RATE"
+  const hasMonth = month.revenue > 0 || month.jobCount > 0
+  const monthMoney = hasMonth ? wholeMoney(month.revenue) : "–"
+  // A flat client's visit carries the month's price, which is not a per-clean price.
+  const perClean = !isFlat && facts.visitRate != null ? `${visitMoney(facts.visitRate)}/clean` : null
 
   switch (status) {
     case "recurring":
       return {
         ...base,
         scheduleLine: facts.scheduleText || "Recurring",
-        money: wholeMoney(facts.monthlyRecurring),
+        money: monthMoney,
         moneyMuted: false,
         rateSub: isFlat
           ? "flat monthly"
@@ -157,44 +175,42 @@ export function clientListDisplay(facts: ClientListFacts, today: Date): ClientLi
       return {
         ...base,
         scheduleLine: facts.scheduleText ? `Paused · was ${facts.scheduleText}` : "Paused",
-        money: "–",
-        moneyMuted: true,
-        rateSub: facts.pausedMonthly > 0 ? `was ${wholeMoney(facts.pausedMonthly)}/mo` : "paused",
+        money: monthMoney,
+        moneyMuted: !hasMonth,
+        rateSub: facts.pausedMonthly > 0 ? `paused · was ${wholeMoney(facts.pausedMonthly)}/mo` : "paused",
       }
-    case "trial": {
-      const price = facts.visitRate ?? facts.rate
+    case "trial":
       return {
         ...base,
         scheduleLine: facts.scheduleText ? `Trial · ${facts.scheduleText}` : "Trial",
-        money: price != null ? visitMoney(price) : "–",
+        money: monthMoney,
         moneyMuted: false,
-        rateSub: "trial clean",
+        rateSub: isFlat ? "trial · flat monthly" : perClean ? `trial · ${perClean}` : "trial",
       }
-    }
     case "asneeded":
       return {
         ...base,
         scheduleLine: facts.nextVisit
           ? `As-needed · next ${shortDay(facts.nextVisit)}`
           : `As-needed · last ${shortDay(facts.lastVisit)}`,
-        money: facts.visitRate != null ? visitMoney(facts.visitRate) : "–",
-        moneyMuted: false,
-        rateSub: facts.trailing90 > 0 ? `last 90d ${shortMoney(facts.trailing90)}` : "per visit",
+        money: monthMoney,
+        moneyMuted: !hasMonth,
+        rateSub: perClean ?? (facts.trailing90 > 0 ? `last 90d ${shortMoney(facts.trailing90)}` : "per visit"),
       }
     case "inactive":
       return {
         ...base,
         scheduleLine: facts.lastVisit ? `Inactive · last ${shortDay(facts.lastVisit)}` : "Inactive · not scheduled yet",
-        money: "–",
+        money: monthMoney,
         moneyMuted: true,
         rateSub: "inactive",
       }
   }
 }
 
-/** "17 clients · $23.5k/mo billed to clients" · client billing, not payout. */
+/** "17 clients · $23.5k billed this month" · client billing, not payout. */
 export function cleanerGroupMeta(clientCount: number, monthlyTotal: number): string {
-  return `${clientCount} ${clientCount === 1 ? "client" : "clients"} · ${shortMoney(monthlyTotal)}/mo billed to clients`
+  return `${clientCount} ${clientCount === 1 ? "client" : "clients"} · ${shortMoney(monthlyTotal)} billed this month`
 }
 
 /** Groups sorted by what they bill, largest first, with Unassigned last. */

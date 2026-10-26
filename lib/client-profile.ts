@@ -7,7 +7,6 @@
 
 import { normaliseMonthlyPattern } from "./monthly-pattern"
 import { ordinal } from "./client-listing-facts"
-import { flatBillingGroups, groupOverlapsPeriod, intervalForPeriod, type FlatInterval } from "./flat-rate-groups"
 import type { ClientListFacts, ClientListStatus } from "./client-listing"
 
 const FULL_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
@@ -197,25 +196,6 @@ export function copyForCleaner(name: string, address: string | null | undefined,
 
 // ── Header ─────────────────────────────────────────────────────────────────
 
-export interface MonthMoneyJob {
-  date: Date | string
-  status: string
-  scheduleId: string | null
-  clientRate: number | null
-  subcontractorRate: number | null
-}
-
-export interface MonthMoneySchedule extends FlatInterval {
-  clientPayType: string | null
-  subcontractorPayType: string | null
-  defaultSubcontractorRate: number
-}
-
-export interface MonthMoneyLocation {
-  schedules: MonthMoneySchedule[]
-  jobs: MonthMoneyJob[]
-}
-
 export interface MonthMoney {
   client: number
   cleaners: number
@@ -223,48 +203,13 @@ export interface MonthMoney {
 }
 
 /**
- * This month's money, the way invoices and payables count it: a flat service
- * once for the month at the price in force (a mid-month change counts once, at
- * the new price), everything else per clean that was not cancelled.
+ * This month's money for the header, from the figure the API sends: the
+ * Dashboard's and the Clients list's (lib/month-figures.ts). The profile used
+ * to work it out here from its own schedules and cleans, without add-ons, so
+ * Everybody Gym read $5,000 here and $5,155 on the Dashboard.
  */
-export function monthMoney(locations: MonthMoneyLocation[], today: Date): MonthMoney {
-  const first = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1, 12))
-  const last = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 0, 12))
-  const inMonth = (d: Date | string) => {
-    const t = toDate(d)
-    return t >= new Date(first.getTime() - 12 * 3600e3) && t <= new Date(last.getTime() + 12 * 3600e3)
-  }
-
-  let client = 0
-  let cleaners = 0
-  for (const loc of locations) {
-    const flatClient = loc.schedules.filter(s => s.clientPayType === "FLAT_RATE")
-    const flatCleaner = loc.schedules.filter(s => s.subcontractorPayType === "FLAT_RATE")
-    const monthlyOnce = <T extends FlatInterval>(list: T[], rate: (s: T) => number) => {
-      const groupOf = flatBillingGroups(list)
-      const groups = new Map<string, T[]>()
-      list.forEach(s => {
-        const g = groupOf.get(s.id) ?? s.id
-        groups.set(g, [...(groups.get(g) ?? []), s])
-      })
-      let sum = 0
-      groups.forEach(group => {
-        if (groupOverlapsPeriod(group, first, last)) sum += rate(intervalForPeriod(group, first, last))
-      })
-      return sum
-    }
-    client += monthlyOnce(flatClient, s => s.defaultClientRate || 0)
-    cleaners += monthlyOnce(flatCleaner, s => s.defaultSubcontractorRate || 0)
-
-    const flatClientIds = new Set(flatClient.map(s => s.id))
-    const flatCleanerIds = new Set(flatCleaner.map(s => s.id))
-    for (const job of loc.jobs) {
-      if (job.status === "CANCELLED" || !inMonth(job.date)) continue
-      if (!(job.scheduleId && flatClientIds.has(job.scheduleId))) client += job.clientRate || 0
-      if (!(job.scheduleId && flatCleanerIds.has(job.scheduleId))) cleaners += job.subcontractorRate || 0
-    }
-  }
-  return { client, cleaners, margin: client - cleaners }
+export function monthMoneyFrom(figure: { revenue: number; cleanerCost: number }): MonthMoney {
+  return { client: figure.revenue, cleaners: figure.cleanerCost, margin: figure.revenue - figure.cleanerCost }
 }
 
 export interface HeaderFigures {
@@ -274,35 +219,42 @@ export interface HeaderFigures {
   subColor: string
 }
 
-/** The number top-right of the header, per status (the mockup's revLabel/revValue/revSub). */
+/**
+ * The number top-right of the header, per status (the mockup's revLabel/revValue/revSub).
+ * Always this month's money when there is any, whatever the status: trials and
+ * paused clients used to show a visit price or nothing, and a flat client's
+ * visit price read as a per-clean price.
+ */
 export function headerFigures(status: ClientListStatus, facts: ClientListFacts, month: MonthMoney): HeaderFigures {
   const muted = "#8a857a"
+  const margin = {
+    sub: `${money(month.margin)} margin · cleaners ${money(month.cleaners)}`,
+    subColor: month.margin >= 0 ? "#1f8a5b" : "#b4413a",
+  }
+  const hasMonth = month.client !== 0 || month.cleaners !== 0
+  const perClean = facts.payType !== "FLAT_RATE" && facts.visitRate ? `${money(facts.visitRate)}/clean` : ""
   switch (status) {
     case "recurring":
-      return {
-        label: "This month",
-        value: money(month.client),
-        sub: `${money(month.margin)} margin · cleaners ${money(month.cleaners)}`,
-        subColor: month.margin >= 0 ? "#1f8a5b" : "#b4413a",
-      }
+      return { label: "This month", value: money(month.client), ...margin }
     case "asneeded":
-      return {
-        label: "Last 90 days",
-        value: money(facts.trailing90),
-        sub: facts.visitRate ? `${money(facts.visitRate)}/clean` : "",
-        subColor: muted,
-      }
+      return hasMonth
+        ? { label: "This month", value: money(month.client), ...margin }
+        : { label: "This month", value: "–", sub: perClean || (facts.lastVisit ? `last ${shortDay(facts.lastVisit)}` : ""), subColor: muted }
     case "trial":
-      return { label: "Trial", value: facts.visitRate ? money(facts.visitRate) : "–", sub: "first clean", subColor: "#7c3aed" }
+      return { label: "This month · trial", value: hasMonth ? money(month.client) : "–", ...margin, subColor: "#7c3aed" }
     case "paused":
-      return { label: "Paused", value: "–", sub: facts.pausedMonthly ? `was ${money(facts.pausedMonthly)}/mo` : "", subColor: muted }
+      return hasMonth
+        ? { label: "This month · paused", value: money(month.client), ...margin }
+        : { label: "Paused", value: "–", sub: facts.pausedMonthly ? `was ${money(facts.pausedMonthly)}/mo` : "", subColor: muted }
     default:
-      return {
-        label: "Revenue",
-        value: "–",
-        sub: facts.lastVisit ? `last ${shortDay(facts.lastVisit)}` : "no jobs yet",
-        subColor: muted,
-      }
+      return hasMonth
+        ? { label: "This month", value: money(month.client), ...margin }
+        : {
+            label: "Revenue",
+            value: "–",
+            sub: facts.lastVisit ? `last ${shortDay(facts.lastVisit)}` : "no jobs yet",
+            subColor: muted,
+          }
   }
 }
 

@@ -14,6 +14,8 @@ import {
 import { getPayoutSettings } from '@/lib/payout-settings'
 import { businessDayKey, businessNow } from '@/lib/business-time'
 import { buildClientListFacts } from '@/lib/client-listing-facts'
+import { currentMonthPeriod, monthTotalsByClient } from '@/lib/month-figures'
+import { totalsFor } from '@/lib/dashboard-period'
 
 export const dynamic = 'force-dynamic'
 
@@ -150,7 +152,7 @@ async function listingFor(client: NonNullable<Awaited<ReturnType<typeof getClien
       orderBy: { date: 'asc' },
     }),
   ])
-  return buildClientListFacts(
+  const listing = buildClientListFacts(
     {
       isActive: client.isActive,
       notes: client.notes,
@@ -162,6 +164,9 @@ async function listingFor(client: NonNullable<Awaited<ReturnType<typeof getClien
     },
     today,
   )
+  // This month's money, the figure the Dashboard and the Clients list show.
+  const month = totalsFor(await monthTotalsByClient(currentMonthPeriod(), [client.id]), client.id)
+  return { ...listing, month }
 }
 
 export async function GET(

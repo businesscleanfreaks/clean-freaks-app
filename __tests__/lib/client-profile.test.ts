@@ -7,16 +7,14 @@ import {
   copyForCleaner,
   descriptorLine,
   headerFigures,
-  monthMoney,
+  monthMoneyFrom,
   rateText,
   readAccess,
   scheduleHeadline,
-  type MonthMoneySchedule,
 } from "@/lib/client-profile"
 import type { ClientListFacts } from "@/lib/client-listing"
 
 const day = (m: number, d: number, y = 2026) => new Date(Date.UTC(y, m - 1, d, 12, 0, 0))
-const TODAY = day(9, 24)
 
 describe("the schedule headline", () => {
   const s = (frequency: string, daysOfWeek: string | null = null, monthlyPattern: string | null = null) =>
@@ -91,52 +89,6 @@ describe("getting in", () => {
   })
 })
 
-const flat = (over: Partial<MonthMoneySchedule> = {}): MonthMoneySchedule => ({
-  id: "s1",
-  startDate: day(1, 5),
-  endDate: null,
-  cadenceAnchor: day(1, 5),
-  pauseFrom: null,
-  pauseTo: null,
-  frequency: "WEEKLY",
-  daysOfWeek: "[4]",
-  monthlyPattern: null,
-  customDates: null,
-  defaultClientRate: 2050,
-  defaultSubcontractorRate: 1400,
-  clientPayType: "FLAT_RATE",
-  subcontractorPayType: "FLAT_RATE",
-  ...over,
-})
-
-describe("this month's money", () => {
-  it("counts a flat service once, however many cleans", () => {
-    const jobs = [3, 10, 17, 24].map(d => ({ date: day(9, d), status: "SCHEDULED", scheduleId: "s1", clientRate: 2050, subcontractorRate: 1400 }))
-    expect(monthMoney([{ schedules: [flat()], jobs }], TODAY)).toEqual({ client: 2050, cleaners: 1400, margin: 650 })
-  })
-
-  it("counts a mid-month price change once, at the new price", () => {
-    const old = flat({ endDate: day(9, 14) })
-    const next = flat({ id: "s2", startDate: day(9, 15), defaultClientRate: 2200 })
-    expect(monthMoney([{ schedules: [old, next], jobs: [] }], TODAY).client).toBe(2200)
-  })
-
-  it("ignores a flat service that ended before this month", () => {
-    expect(monthMoney([{ schedules: [flat({ endDate: day(8, 31) })], jobs: [] }], TODAY).client).toBe(0)
-  })
-
-  it("adds per-clean work that was not cancelled, this month only", () => {
-    const per = flat({ id: "p", clientPayType: "PER_CLEAN", subcontractorPayType: "PER_CLEAN" })
-    const jobs = [
-      { date: day(9, 3), status: "COMPLETED", scheduleId: "p", clientRate: 165, subcontractorRate: 100 },
-      { date: day(9, 10), status: "CANCELLED", scheduleId: "p", clientRate: 165, subcontractorRate: 100 },
-      { date: day(10, 1), status: "SCHEDULED", scheduleId: "p", clientRate: 165, subcontractorRate: 100 },
-      { date: day(9, 12), status: "SCHEDULED", scheduleId: null, clientRate: 250, subcontractorRate: 120 },
-    ]
-    expect(monthMoney([{ schedules: [per], jobs }], TODAY)).toEqual({ client: 415, cleaners: 220, margin: 195 })
-  })
-})
-
 const facts = (over: Partial<ClientListFacts> = {}): ClientListFacts => ({
   isActive: true, isTrial: false, pausedNow: false, hasRecurringSchedule: true, monthlyRecurring: 2050,
   pausedMonthly: 0, payType: "FLAT_RATE", rate: 2050, scheduleText: "1x Weekly: Thu", lastVisit: null,
@@ -145,8 +97,27 @@ const facts = (over: Partial<ClientListFacts> = {}): ClientListFacts => ({
 
 describe("the header", () => {
   it("shows this month for a recurring client", () => {
-    expect(headerFigures("recurring", facts(), { client: 2690, cleaners: 1510, margin: 1180 }))
+    expect(headerFigures("recurring", facts(), monthMoneyFrom({ revenue: 2690, cleanerCost: 1510 })))
       .toMatchObject({ label: "This month", value: "$2,690", sub: "$1,180 margin · cleaners $1,510" })
+  })
+
+  it("shows this month for a trial and a paused client too", () => {
+    // Josh, Oct 23: The Beehive (trial) and Natally (paused) showed no October
+    // total while the Dashboard and the invoice had one.
+    expect(headerFigures("trial", facts(), monthMoneyFrom({ revenue: 4375, cleanerCost: 3000 })))
+      .toMatchObject({ label: "This month · trial", value: "$4,375" })
+    expect(headerFigures("paused", facts({ pausedNow: true, pausedMonthly: 475 }), monthMoneyFrom({ revenue: 569, cleanerCost: 475 })))
+      .toMatchObject({ label: "This month · paused", value: "$569" })
+    expect(headerFigures("paused", facts({ pausedNow: true, pausedMonthly: 475 }), monthMoneyFrom({ revenue: 0, cleanerCost: 0 })))
+      .toMatchObject({ label: "Paused", value: "–", sub: "was $475/mo" })
+  })
+
+  it("never calls a flat client's visit price a per-clean price", () => {
+    // Knox: a flat $1,045 a month showed as "$1,045/clean".
+    const knox = facts({ hasRecurringSchedule: false, payType: "FLAT_RATE", visitRate: 1045, lastVisit: day(9, 21) })
+    expect(headerFigures("asneeded", knox, monthMoneyFrom({ revenue: 0, cleanerCost: 0 })).sub).not.toContain("/clean")
+    const perClean = facts({ hasRecurringSchedule: false, payType: "PER_CLEAN", visitRate: 169 })
+    expect(headerFigures("asneeded", perClean, monthMoneyFrom({ revenue: 0, cleanerCost: 0 })).sub).toBe("$169/clean")
   })
 
   it("describes the client under its name", () => {
