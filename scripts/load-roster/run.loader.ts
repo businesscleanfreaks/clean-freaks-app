@@ -30,6 +30,7 @@ import { removeJobsFromDraftInvoices } from '@/lib/job-cancellation'
 import { hasFinalInvoice } from '@/lib/invoice-status'
 import { POST as changeGoingForward } from '@/app/api/schedules/[id]/change-going-forward/route'
 import { PUT as putSchedule, DELETE as deleteSchedule } from '@/app/api/schedules/[id]/route'
+import { PUT as putClient } from '@/app/api/clients/[id]/route'
 import { DELETE as deleteVendor } from '@/app/api/vendors/[id]/route'
 import { DELETE as deleteAddOn } from '@/app/api/add-on-services/[id]/route'
 import { PUT as putJob } from '@/app/api/jobs/[id]/route'
@@ -78,7 +79,8 @@ interface Spec {
    * interval: re-anchoring part of one leaves the earlier months on the old
    * weeks while a later rebuild fills them on the new ones (doubles). */
   cadenceShifts: Array<{ client: string; clientRate: number; anchor: string; from?: string }>
-  ends: Array<{ client: string; endDate: string }>
+  /** `deactivate`: the client is over too, not only the plan (Knox, Oct 23). */
+  ends: Array<{ client: string; endDate: string; deactivate?: boolean }>
   stops: Array<{ client: string }>
   removeSchedules: Array<{ client: string; location: string }>
   deleteVendors: string[]
@@ -410,7 +412,15 @@ describe('roster load', () => {
 
     say('\n6. Alternating weeks')
     for (const shift of spec.cadenceShifts) {
-      const find = async () => (await activeSchedules(shift.client, undefined, { orLatest: true })).find(x => x.defaultClientRate === shift.clientRate)
+      const find = async () =>
+        (await activeSchedules(shift.client, undefined, { orLatest: true })).find(x => x.defaultClientRate === shift.clientRate)
+        // A plan at that price that has since ended (PINOK's $243 weeks before
+        // its Sep 10 change): the latest one, which after a split is the new part.
+        ?? await prisma.schedule.findFirst({
+          where: { isActive: true, defaultClientRate: shift.clientRate, location: { client: { name: { in: knownAs(shift.client) } } } },
+          include: { location: { include: { client: true } }, recurringAddOnServices: true },
+          orderBy: { startDate: 'desc' },
+        })
       let s = await find()
       if (!s) throw new Error(`${shift.client}: no schedule at $${shift.clientRate}`)
       if (iso(s.cadenceAnchor ?? s.startDate) === shift.anchor && (!shift.from || iso(s.startDate) >= shift.from)) {
@@ -458,6 +468,10 @@ describe('roster load', () => {
 
     say('\n7. Clients that ended')
     for (const e of spec.ends) {
+      // Marking the client inactive stops its schedules too, so a re-run finds
+      // none running: the client being inactive already says it is done.
+      const ended = e.deactivate ? await prisma.client.findFirst({ where: { name: { in: knownAs(e.client) }, isActive: false } }) : null
+      if (ended) { say(`  - ${e.client}: ended and inactive already`); continue }
       const schedules = await activeSchedules(e.client, undefined, { orLatest: true })
       say(`  - ${e.client}: ends ${e.endDate} (${schedules.length} schedule(s))`)
       for (const s of schedules) {
@@ -468,6 +482,16 @@ describe('roster load', () => {
         }
         // A clean after the end date never happened, past or future.
         await removeVisits({ scheduleId: s.id, date: { gt: noon(e.endDate) } }, `visits after ${e.endDate}`)
+      }
+      // The client itself is over: inactive, the way "Cancel client" leaves it.
+      if (e.deactivate) {
+        const client = await prisma.client.findFirst({ where: { name: { in: knownAs(e.client) } } })
+        if (!client) throw new Error(`${e.client}: not found`)
+        say('    client marked inactive')
+        if (APPLY) {
+          const res = await putClient(req({ isActive: false }, 'PUT'), { params: { id: client.id } })
+          expect(res.status, `${e.client} inactive`).toBe(200)
+        }
       }
     }
 

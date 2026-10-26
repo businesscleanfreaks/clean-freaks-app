@@ -21,7 +21,11 @@
  *     invoices for real clients (Josh, Oct 21: none are real; billing is
  *     kept outside the app), leaving their cleans in place;
  *   - Design Studio's stray visits, which old code put on days its schedule
- *     never had (not paid, not on a sent invoice).
+ *     never had (not paid, not on a sent invoice);
+ *   - the old spreadsheet-table prices on each client (clientPrice,
+ *     cleanerPayout, revenue, recurring, the add-on prices). No screen reads
+ *     them, only three routes nothing calls, but they still came back from
+ *     /api/clients with 2024 figures (Josh, Oct 23: "clear them").
  * The early cleans before a schedule's start are real work (the clients
  * started earlier: Dordick Oct 2025, Rajiv Feb 2025, Natally Apr 23, Design
  * Studio Mar 25) and stay.
@@ -36,6 +40,10 @@ const TEST_CLIENTS = ['zzQaNewClient', 'zzQAClener', 'ZZ QA - Mon+Thu', 'zzQaTEs
 const TEST_CLEANERS = ['zzTestClener2', 'ZZQAClenerTest', 'zzzTestClener12', "Amy's Angels"]
 const TEST_VENDORS = ['TesterQA', 'TestQAVendor12', 'zzVendor3']
 const DUPLICATE_INVOICES = ['INV-20260530-0003'] // second copy of INV-20260530-0002
+const OLD_TABLE_PRICES = [
+  'clientPrice', 'cleanerPayout', 'revenue', 'recurring',
+  'addon1ClientPrice', 'addon1CleanerPayout', 'addon2ClientPrice', 'addon2CleanerPayout',
+] as const
 // Josh, Oct 21: "remove all eight old app invoices, including Burbank's $1,342
 // test invoice. None are real invoices in the app. Our real billing records are
 // outside the app." The cleans on them stay; only the invoices go.
@@ -117,6 +125,8 @@ async function main() {
     console.log('Invoices:')
     for (const i of invoices) console.log(`  - ${i.invoiceNumber} · ${i.client.name} · ${i.status} · $${i.totalAmount}${DUPLICATE_INVOICES.includes(i.invoiceNumber) ? ' (duplicate)' : OLD_APP_INVOICES.includes(i.invoiceNumber) ? ' (old app invoice)' : ''}`)
     console.log(`Stray visits (${STRAY_CLIENTS.join(', ')}): ${removableStrays.map(j => j.date.toISOString().slice(0, 10)).join(', ') || 'none'}${strayJobs.length > removableStrays.length ? ` · ${strayJobs.length - removableStrays.length} kept (sent or paid invoice)` : ''}`)
+    const oldPrices = await db.client.count({ where: { OR: OLD_TABLE_PRICES.map(f => ({ [f]: { not: null } })) } })
+    console.log(`Old spreadsheet-table prices: ${oldPrices} client(s) still carry some`)
     const ana = await db.subcontractor.findFirst({ where: { name: STANDARD_TIMING.cleaner }, select: { id: true, paymentCadence: true } })
     console.log(`${STANDARD_TIMING.cleaner}: pay timing ${ana?.paymentCadence ?? '(not found)'} -> ${STANDARD_TIMING.cadence}`)
 
@@ -133,6 +143,7 @@ async function main() {
       await removeJobsFromDraftInvoices(tx, strayIds)
       await tx.job.deleteMany({ where: { id: { in: strayIds } } })
       if (ana) await tx.subcontractor.update({ where: { id: ana.id }, data: { paymentCadence: STANDARD_TIMING.cadence } })
+      await tx.client.updateMany({ data: Object.fromEntries(OLD_TABLE_PRICES.map(f => [f, null])) })
     }, { maxWait: 20_000, timeout: 120_000 })
     console.log('\nDone.')
   } finally {
