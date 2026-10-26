@@ -108,8 +108,10 @@ describe("the header", () => {
       .toMatchObject({ label: "This month · trial", value: "$4,375" })
     expect(headerFigures("paused", facts({ pausedNow: true, pausedMonthly: 475 }), monthMoneyFrom({ revenue: 569, cleanerCost: 475 })))
       .toMatchObject({ label: "This month · paused", value: "$569" })
-    expect(headerFigures("paused", facts({ pausedNow: true, pausedMonthly: 475 }), monthMoneyFrom({ revenue: 0, cleanerCost: 0 })))
-      .toMatchObject({ label: "Paused", value: "–", sub: "was $475/mo" })
+    expect(headerFigures("paused", facts({ pausedNow: true, pausedMonthly: 2050 }), monthMoneyFrom({ revenue: 0, cleanerCost: 0 })))
+      .toMatchObject({ label: "Paused", value: "–", sub: "was $2,050/mo" })
+    expect(headerFigures("paused", facts({ pausedNow: true, pausedMonthly: 1328, payType: "PER_CLEAN", rate: 569 }), monthMoneyFrom({ revenue: 0, cleanerCost: 0 })).sub)
+      .toBe("was $569/clean")
   })
 
   it("never calls a flat client's visit price a per-clean price", () => {

@@ -60,6 +60,17 @@ export interface ClientListFacts {
   hasAnyVisits: boolean
 }
 
+/**
+ * What a paused client was paying, in the terms it pays in: the month for a
+ * flat client, the clean for a per-clean one. An "average month" for a
+ * per-clean client ($1,328 for Natally's $569 every other week) is an estimate
+ * that no sheet or invoice shows.
+ */
+export function pausedWas(facts: ClientListFacts): string | null {
+  if (facts.payType === "FLAT_RATE") return facts.pausedMonthly > 0 ? `was ${wholeMoney(facts.pausedMonthly)}/mo` : null
+  return facts.rate ? `was ${visitMoney(facts.rate)}/clean` : null
+}
+
 /** A client's money for this month (lib/month-figures.ts). */
 export interface ClientMonthFigure {
   revenue: number
@@ -177,7 +188,7 @@ export function clientListDisplay(facts: ClientListFacts, today: Date, month: Cl
         scheduleLine: facts.scheduleText ? `Paused · was ${facts.scheduleText}` : "Paused",
         money: monthMoney,
         moneyMuted: !hasMonth,
-        rateSub: facts.pausedMonthly > 0 ? `paused · was ${wholeMoney(facts.pausedMonthly)}/mo` : "paused",
+        rateSub: pausedWas(facts) ? `paused · ${pausedWas(facts)}` : "paused",
       }
     case "trial":
       return {

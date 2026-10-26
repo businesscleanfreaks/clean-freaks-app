@@ -11,7 +11,7 @@ type LooseSchedule = {
   startDate?: string | Date | null
   defaultClientRate?: number | null
 }
-type LooseJob = { scheduleId?: string | null; date: string | Date; status?: string | null }
+type LooseJob = { scheduleId?: string | null; date: string | Date; status?: string | null; isTrial?: boolean | null }
 
 function toDate(v: string | Date | null | undefined): Date | null {
   if (!v) return null
@@ -64,14 +64,27 @@ export function TrialStatusPanel({
   const [newEnd, setNewEnd] = useState("")
   const [confirmEnd, setConfirmEnd] = useState(false)
 
+  // Trial cleans booked outside the trial schedule (The Beehive's last night,
+  // Nov 1, is its own visit) are part of the trial too: the window runs to the
+  // last of them, as the Dashboard's Trials card says (Josh, Oct 23).
+  const extraTrialCleans = useMemo(
+    () => (client.locations || []).flatMap((l) => (l.jobs || []) as LooseJob[])
+      .filter((j) => j.isTrial && j.scheduleId !== sched?.id && j.status !== "CANCELLED"),
+    [client, sched],
+  )
   const start = toDate(sched?.startDate)
-  const end = toDate(sched?.endDate)
+  const scheduleEnd = toDate(sched?.endDate)
+  const lastExtra = extraTrialCleans.reduce<Date | null>((latest, j) => {
+    const d = toDate(j.date)
+    return d && (!latest || d > latest) ? d : latest
+  }, null)
+  const end = scheduleEnd && lastExtra && lastExtra > scheduleEnd ? lastExtra : scheduleEnd
 
   const { completed, total, daysLeft } = useMemo(() => {
     if (!sched || !start) return { completed: 0, total: 0, daysLeft: null as number | null }
     const winEnd = end || new Date()
     const jobs = (client.locations || []).flatMap((l) => (l.jobs || []) as LooseJob[]).filter((j) => {
-      if (j.scheduleId !== sched.id) return false
+      if (j.scheduleId !== sched.id && !extraTrialCleans.includes(j)) return false
       const d = toDate(j.date)
       return d ? d >= start && d <= winEnd && j.status !== "CANCELLED" : false
     })
@@ -82,7 +95,7 @@ export function TrialStatusPanel({
       dl = Math.max(0, Math.ceil((end.getTime() - today.getTime()) / 86400000))
     }
     return { completed: done, total: jobs.length, daysLeft: dl }
-  }, [client, sched, start, end])
+  }, [client, sched, start, end, extraTrialCleans])
 
   if (!sched) return null
 

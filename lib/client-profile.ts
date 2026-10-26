@@ -7,7 +7,7 @@
 
 import { normaliseMonthlyPattern } from "./monthly-pattern"
 import { ordinal } from "./client-listing-facts"
-import type { ClientListFacts, ClientListStatus } from "./client-listing"
+import { pausedWas, type ClientListFacts, type ClientListStatus } from "./client-listing"
 
 const FULL_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -245,7 +245,7 @@ export function headerFigures(status: ClientListStatus, facts: ClientListFacts, 
     case "paused":
       return hasMonth
         ? { label: "This month · paused", value: money(month.client), ...margin }
-        : { label: "Paused", value: "–", sub: facts.pausedMonthly ? `was ${money(facts.pausedMonthly)}/mo` : "", subColor: muted }
+        : { label: "Paused", value: "–", sub: pausedWas(facts) ?? "", subColor: muted }
     default:
       return hasMonth
         ? { label: "This month", value: money(month.client), ...margin }

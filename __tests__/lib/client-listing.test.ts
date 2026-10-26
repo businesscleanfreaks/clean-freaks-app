@@ -120,12 +120,16 @@ describe("what each row says", () => {
     expect(d.rateSub).toBe("flat monthly")
   })
 
-  it("shows what a paused client did this month, and what it was worth", () => {
-    const d = clientListDisplay(facts({ pausedNow: true, pausedMonthly: 1200, scheduleText: "Weekly: Thu" }), TODAY, month(569, 2))
-    expect(d.scheduleLine).toBe("Paused · was Weekly: Thu")
+  it("shows what a paused client did this month, and what it paid", () => {
+    // Natally: $569 a clean every other week. An average month ($1,328) is an
+    // estimate no sheet shows, so a per-clean client shows its clean price.
+    const d = clientListDisplay(facts({ pausedNow: true, pausedMonthly: 1328, payType: "PER_CLEAN", rate: 569, scheduleText: "Bi-Weekly: Fri" }), TODAY, month(569, 1))
+    expect(d.scheduleLine).toBe("Paused · was Bi-Weekly: Fri")
     expect(d.money).toBe("$569")
     expect(d.moneyMuted).toBe(false)
-    expect(d.rateSub).toBe("paused · was $1,200/mo")
+    expect(d.rateSub).toBe("paused · was $569/clean")
+    const flat = clientListDisplay(facts({ pausedNow: true, pausedMonthly: 1200, payType: "FLAT_RATE", rate: 1200 }), TODAY, month(0))
+    expect(flat.rateSub).toBe("paused · was $1,200/mo")
   })
 
   it("greys out a paused client with nothing this month", () => {

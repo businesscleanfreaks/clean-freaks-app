@@ -564,6 +564,9 @@ describe('roster load', () => {
       const body = {
         ...(v.skip ? { status: 'CANCELLED' } : {}),
         ...(v.moveTo ? { date: v.moveTo } : {}),
+        // Moved to a day still to come, it has not happened yet, whatever it
+        // was marked on its old day (SRU's Oct 8, done, moved to Oct 30).
+        ...(v.moveTo && v.moveTo >= businessTodayKey() && visit.status === 'COMPLETED' ? { status: 'SCHEDULED' } : {}),
         ...(v.note ? { notes: [visit.notes, v.note].filter(Boolean).join('\n') } : {}),
         ...(v.set?.cleaner ? { subcontractorId: await cleanerId(v.set.cleaner) } : {}),
         ...(v.set?.clientRate !== undefined ? { clientRate: v.set.clientRate } : {}),
