@@ -42,16 +42,25 @@ export const monthVisitInclude = {
   addOnServices: true,
 } as const
 
-/** The visits a month's figures are made of. */
-export function monthVisits(period: MonthPeriod, clientIds?: readonly string[]) {
+function visitsBetween(from: Date, to: Date, statuses: string[], clientIds?: readonly string[]) {
   return prisma.job.findMany({
     where: {
-      date: { gte: period.periodStart, lte: period.periodEnd },
-      status: { in: period.isPastMonth ? ["COMPLETED"] : ["COMPLETED", "SCHEDULED"] },
+      date: { gte: from, lte: to },
+      status: { in: statuses },
       ...(clientIds ? { location: { clientId: { in: [...clientIds] } } } : {}),
     },
     include: monthVisitInclude,
   })
+}
+
+/** The visits a month's figures are made of. */
+export function monthVisits(period: MonthPeriod, clientIds?: readonly string[]) {
+  return visitsBetween(
+    period.periodStart,
+    period.periodEnd,
+    period.isPastMonth ? ["COMPLETED"] : ["COMPLETED", "SCHEDULED"],
+    clientIds,
+  )
 }
 
 type MonthVisit = Awaited<ReturnType<typeof monthVisits>>[number]
@@ -109,10 +118,15 @@ export async function lastThreeMonthsByClient(
   now: Date = businessNow(),
   clientIds?: readonly string[],
 ): Promise<Map<string, number>> {
-  const months = [1, 2, 3].map(back => monthPeriod(now.getFullYear(), now.getMonth() - back, now))
+  const months = [3, 2, 1].map(back => monthPeriod(now.getFullYear(), now.getMonth() - back, now))
+  // One query for the three months, then each month on its own: the Clients
+  // list runs on one database connection per request.
+  const visits = await visitsBetween(months[0].periodStart, months[2].periodEnd, ["COMPLETED"], clientIds)
   const totals = new Map<string, number>()
-  for (const byClient of await Promise.all(months.map(m => monthTotalsByClient(m, clientIds)))) {
-    byClient.forEach((t, clientId) => totals.set(clientId, Math.round(((totals.get(clientId) ?? 0) + t.revenue) * 100) / 100))
+  for (const m of months) {
+    const inMonth = visits.filter(v => v.date >= m.periodStart && v.date <= m.periodEnd)
+    periodTotalsByClient(toPeriodJobs(inMonth)).forEach((t, clientId) =>
+      totals.set(clientId, Math.round(((totals.get(clientId) ?? 0) + t.revenue) * 100) / 100))
   }
   return totals
 }
