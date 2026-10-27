@@ -36,7 +36,7 @@ import { DELETE as deleteAddOn } from '@/app/api/add-on-services/[id]/route'
 import { PUT as putJob } from '@/app/api/jobs/[id]/route'
 import { POST as createJob } from '@/app/api/jobs/route'
 import { POST as pauseSchedule } from '@/app/api/schedules/[id]/pause/route'
-import { businessTodayKey } from '@/lib/business-time'
+import { businessNow, businessTodayKey } from '@/lib/business-time'
 
 type Days = number[]
 interface ScheduleSpec {
@@ -542,9 +542,16 @@ describe('roster load', () => {
       say(`  - ${name}: ${res.status === 200 ? 'deleted' : `kept (${JSON.stringify(await res.json())})`}`)
     }
 
-    say(`\n11. Fill in visits from ${spec.historyFrom} to ${spec.today} for the new schedules`)
+    // Through the nightly job's horizon (this month and the next two), not
+    // only to today: a change applied "as of" August builds visits about three
+    // months ahead of August, so those schedules stopped at Oct 31, and the
+    // practice copy has no nightly job to carry them on (Josh, Oct 27: no
+    // November visits for All Souls or 1440).
+    const now = businessNow()
+    const horizon = new Date(Date.UTC(now.getFullYear(), now.getMonth() + 3, 0, 12))
+    say(`\n11. Fill in visits from ${spec.historyFrom} to ${iso(horizon)}`)
     if (APPLY) {
-      const summary = await ensureJobsForDateRange({ startDate: noon(spec.historyFrom), endDate: noon(spec.today) })
+      const summary = await ensureJobsForDateRange({ startDate: noon(spec.historyFrom), endDate: horizon })
       say(`    created ${summary.createdCount}, repaired ${summary.repairedCount}`)
     }
 

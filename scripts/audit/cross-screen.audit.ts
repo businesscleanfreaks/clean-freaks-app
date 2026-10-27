@@ -26,6 +26,7 @@ import { GET as clientsData } from '@/app/api/clients/data/route'
 import { GET as clientDetail } from '@/app/api/clients/[id]/route'
 import { GET as invoiceCandidates } from '@/app/api/invoices/candidates/route'
 import { GET as cleanersData } from '@/app/api/cleaners/data/route'
+import { GET as payablesData } from '@/app/api/payables/data/route'
 import { clientListDisplay, deriveClientStatus, wholeMoney } from '@/lib/client-listing'
 import { headerFigures, money, monthMoneyFrom } from '@/lib/client-profile'
 import { businessNow } from '@/lib/business-time'
@@ -36,9 +37,17 @@ const LAST_DAY = new Date(Date.UTC(YEAR, MON, 0)).getUTCDate()
 const OUT = process.env.AUDIT_OUT
 
 const get = async (handler: (req: any, ctx: any) => Promise<Response>, url: string, params?: object) => {
-  const res = await handler(new Request(`http://audit.local${url}`), (params ? { params } : {}) as never)
-  if (!res.ok) throw new Error(`${url}: ${res.status} ${await res.text()}`)
-  return res.json()
+  // A dropped connection to a far-away database is retried; anything else is a finding.
+  for (let attempt = 1; ; attempt++) {
+    const res = await handler(new Request(`http://audit.local${url}`), (params ? { params } : {}) as never)
+    if (res.ok) return res.json()
+    const body = await res.text()
+    if (attempt < 4 && /reach database|connection|DATABASE_ERROR/i.test(body)) {
+      await new Promise(r => setTimeout(r, 3000 * attempt))
+      continue
+    }
+    throw new Error(`${url}: ${res.status} ${body.slice(0, 300)}`)
+  }
 }
 
 const round = (n: number) => Math.round(n * 100) / 100
@@ -144,7 +153,46 @@ describe(`cross-screen audit ${MONTH}`, () => {
 
     // The dashboard's special-cleans cards.
     const ops = await get(dashboardOperations, `/api/dashboard/operations?year=${YEAR}&month=${MON - 1}`)
+    // Cleaner pay as each screen totals it (Josh, Oct 27: three different numbers).
+    const todo = await get(payablesData, `/api/payables/data?period=${MONTH}`)
+    const sum = (xs: number[]) => round(xs.reduce((a, b) => a + b, 0))
+    const payTotals = [
+      '',
+      'CLEANER PAY TOTALS',
+      `Dashboard month (all cleans, done or not)	${sum(dash.clients.filter(Boolean).map((c: any) => c.periodCleanerCost))}`,
+      `Dashboard revenue	${sum(dash.clients.filter(Boolean).map((c: any) => c.periodRevenue))}`,
+      `To-do (payables, cleaners + vendors)	${round((todo.totals?.cleaners?.total ?? 0) + (todo.totals?.vendors?.total ?? 0))}`,
+      `Cleaners page (ready + still owed)	${round(pay.totals.readyNow + pay.totals.stillOwed)}`,
+    ]
+    // Every running schedule has visits as far ahead as the nightly job keeps
+    // them (this month and the next two). Josh, Oct 27: All Souls and 1440
+    // had nothing after Oct 31.
+    const now = businessNow()
+    const horizon = new Date(Date.UTC(now.getFullYear(), now.getMonth() + 3, 0, 12))
+    const running = await prisma.schedule.findMany({
+      where: { isActive: true, OR: [{ endDate: null }, { endDate: { gte: horizon } }], pauseFrom: null, location: { client: { isActive: true } } },
+      select: { id: true, location: { select: { name: true, client: { select: { name: true } } } } },
+    })
+    const lastVisits = await prisma.job.groupBy({
+      by: ['scheduleId'], where: { scheduleId: { in: running.map(s => s.id) } }, _max: { date: true },
+    })
+    const lastOf = new Map(lastVisits.map(l => [l.scheduleId, l._max.date]))
+    const short: string[] = []
+    for (const s of running) {
+      const lastDay = lastOf.get(s.id) ?? null
+      // A month's worth of slack: a monthly clean may fall early in the last month.
+      if (!lastDay || lastDay.getTime() < horizon.getTime() - 31 * 86400000) {
+        short.push(`${s.location.client.name} · ${s.location.name}: last visit ${lastDay ? lastDay.toISOString().slice(0, 10) : 'none'}`)
+      }
+    }
+    const horizonLines = [
+      '',
+      `VISITS AHEAD (running schedules through ${horizon.toISOString().slice(0, 10)})`,
+      ...(short.length ? short : [`all ${running.length} running schedules have visits that far ahead`]),
+    ]
     const cards = [
+      ...payTotals,
+      ...horizonLines,
       '',
       'CLEANERS PAGE: ROWS VS HEADER',
       ...(payeeMismatch.length ? payeeMismatch : ['every cleaner: rows add up to the header']),

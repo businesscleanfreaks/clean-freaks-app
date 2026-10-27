@@ -9,7 +9,7 @@ export default defineConfig({
     environment: 'node',
     include: ['scripts/audit/**/*.audit.ts'],
     fileParallelism: false,
-    testTimeout: 30 * 60 * 1000,
+    testTimeout: 90 * 60 * 1000,
   },
   resolve: {
     alias: {
