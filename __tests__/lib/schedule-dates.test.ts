@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { calculateScheduleDates } from '@/lib/regenerate-schedule-jobs'
+import { defaultWeekday } from '@/lib/schedule-dates'
+import { scheduleHeadline } from '@/lib/client-profile'
+import { scheduleWording } from '@/lib/client-listing-facts'
 
 // Helpers that mirror how the function builds dates (UTC, noon) so the
 // assertions stay correct regardless of the machine's timezone or today's date.
@@ -131,5 +134,38 @@ describe('calculateScheduleDates — monthly "nth weekday" pattern', () => {
     )
     expect(dates.length).toBe(6) // 3 months x 2 Tuesdays
     for (const d of dates) expect(dow(d)).toBe(2) // Tuesday
+  })
+})
+
+describe('calculateScheduleDates — a schedule saved without days', () => {
+  // Design Studio VOID (Josh, Oct 27): every 4 weeks with no days saved. A
+  // split started the new interval on another weekday, and the cleans moved
+  // to that weekday. The series' first clean decides the day.
+  const params = {
+    frequency: 'EVERY_4_WEEKS',
+    daysOfWeek: '[]',
+    monthlyPattern: null,
+    customDates: null,
+    excludedDates: null,
+  }
+
+  it('keeps the weekday of the first clean after a split', () => {
+    const dates = calculateScheduleDates(
+      { ...params, startDate: new Date('2026-10-14T12:00:00Z'), cadenceAnchor: new Date('2026-07-09T12:00:00Z'), endDate: null },
+      new Date('2026-12-31T12:00:00Z'),
+    )
+    expect(dates.length).toBeGreaterThan(0)
+    expect(dates.every(d => d.getUTCDay() === 4)).toBe(true) // Thursdays, as from Jul 9
+    expect(dates[0].toISOString().slice(0, 10)).toBe('2026-10-29')
+  })
+
+  it('names the same day on the profile and the list', () => {
+    const anchor = new Date('2026-07-09T12:00:00Z')
+    const start = new Date('2026-10-14T12:00:00Z')
+    expect(defaultWeekday(start, anchor)).toBe(4)
+    expect(defaultWeekday(start, null)).toBe(3)
+    expect(scheduleHeadline({ frequency: 'EVERY_4_WEEKS', daysOfWeek: '[]', monthlyPattern: null, startDate: start, cadenceAnchor: anchor }))
+      .toBe('Every 4 weeks · Thursday')
+    expect(scheduleWording('EVERY_4_WEEKS', '[]', null, start, anchor)).toBe('Every 4 Weeks: Thu')
   })
 })

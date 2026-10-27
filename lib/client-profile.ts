@@ -6,6 +6,7 @@
  */
 
 import { normaliseMonthlyPattern } from "./monthly-pattern"
+import { defaultWeekday } from "./schedule-dates"
 import { ordinal } from "./client-listing-facts"
 import { pausedWas, type ClientListFacts, type ClientListStatus } from "./client-listing"
 
@@ -60,20 +61,21 @@ export interface HeadlineSchedule {
   daysOfWeek: string | null
   monthlyPattern: string | null
   startDate: Date | string
+  cadenceAnchor?: Date | string | null
 }
 
 /**
  * The schedule cell's headline, with whole day names: "Weekly · Thursday",
  * "Every 2 weeks · Monday", "5x weekly · Monday–Friday",
  * "Twice a month · 1st & 3rd Monday", "Monthly · 8th". A schedule saved
- * without days runs on its start day, so that is the day named.
+ * without days runs on its first clean's weekday, so that is the day named.
  */
 export function scheduleHeadline(s: HeadlineSchedule): string {
   const start = toDate(s.startDate)
   const every = WEEKLY_KINDS[s.frequency]
   if (every) {
     const saved = parseDays(s.daysOfWeek)
-    const days = saved.length > 0 ? saved : [start.getUTCDay()]
+    const days = saved.length > 0 ? saved : [defaultWeekday(start, s.cadenceAnchor)]
     if (every === 1 && days.length === 7) return "Daily"
     const cadence = every === 1
       ? days.length === 1 ? "Weekly" : `${days.length}x weekly`

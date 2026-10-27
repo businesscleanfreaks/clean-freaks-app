@@ -4,6 +4,7 @@ import { z } from "zod"
 import { requireAuth } from "@/lib/auth"
 import { handleApiError } from "@/lib/api-error-handler"
 import { prisma } from "@/lib/db"
+import { readBudget } from "@/lib/expense-basis"
 
 export const dynamic = "force-dynamic"
 
@@ -38,10 +39,9 @@ export async function GET() {
       where: { id: "singleton" },
       select: { projectedExpenses: true },
     })
-    const parsed = projectedExpensesSchema.safeParse(settings?.projectedExpenses)
-
+    // Field by field: a blank or missing field is $0 and the rest still count.
     return NextResponse.json({
-      projectedExpenses: parsed.success ? parsed.data : emptyProjectedExpenses,
+      projectedExpenses: readBudget(settings?.projectedExpenses, Object.keys(emptyProjectedExpenses) as (keyof ProjectedExpenses)[]),
     })
   } catch (error) {
     if (isPendingMigration(error)) {

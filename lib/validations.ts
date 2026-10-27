@@ -89,7 +89,30 @@ export const nthWeekdayPatternSchema = z.object({
 export const monthlyPatternSchema = z.union([fixedDatesPatternSchema, nthWeekdayPatternSchema])
 
 // Schedule schemas
-export const createScheduleSchema = z.object({
+const WEEKLY_FREQUENCIES = new Set(['WEEKLY', 'BI_WEEKLY', 'EVERY_3_WEEKS', 'EVERY_4_WEEKS', 'EVERY_6_WEEKS'])
+
+/**
+ * A weekly-kind schedule names its days. One saved without them ran on
+ * whatever weekday its start date fell on, so splitting it moved the clean
+ * (Design Studio VOID, Josh Oct 27).
+ */
+function weekdaysMissing(frequency: string | undefined, daysOfWeek: string | null | undefined): boolean {
+  if (!frequency || !WEEKLY_FREQUENCIES.has(frequency)) return false
+  try {
+    const days = daysOfWeek ? JSON.parse(daysOfWeek) : []
+    return !Array.isArray(days) || days.length === 0
+  } catch {
+    return true
+  }
+}
+
+const requireWeekdays = (data: { frequency?: string; daysOfWeek?: string | null }, ctx: z.RefinementCtx) => {
+  if (weekdaysMissing(data.frequency, data.daysOfWeek)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['daysOfWeek'], message: 'Pick at least one day of the week' })
+  }
+}
+
+const scheduleFields = z.object({
   locationId: z.string().uuid('Invalid location ID'),
   frequency: z.enum(['WEEKLY', 'BI_WEEKLY', 'EVERY_3_WEEKS', 'EVERY_4_WEEKS', 'EVERY_6_WEEKS', 'MONTHLY', '2X_MONTHLY', 'CUSTOM']),
   daysOfWeek: z.string().optional().nullable(), // JSON string of array - optional for 2X_MONTHLY
@@ -113,16 +136,21 @@ export const createScheduleSchema = z.object({
   startWindowEnd: z.string().optional().nullable(),
 })
 
+export const createScheduleSchema = scheduleFields.superRefine(requireWeekdays)
+
 // isActive is how "Stop this schedule" stops it. It was missing, so Zod
 // stripped it: the request succeeded, the page said "paused", and nothing
-// changed (audit #11).
-export const updateScheduleSchema = createScheduleSchema.partial().extend({
+// changed (audit #11). Days are checked only when the edit sends them, so
+// stopping or retiming an old schedule saved without days still works.
+export const updateScheduleSchema = scheduleFields.partial().extend({
   isActive: z.boolean().optional(),
+}).superRefine((data, ctx) => {
+  if ('daysOfWeek' in data && data.frequency) requireWeekdays(data, ctx)
 })
 
-export const changeScheduleGoingForwardSchema = createScheduleSchema.extend({
+export const changeScheduleGoingForwardSchema = scheduleFields.extend({
   carryForwardRecurringAddOns: z.boolean().optional().default(true),
-})
+}).superRefine(requireWeekdays)
 
 // Job schemas
 export const createJobSchema = z.object({

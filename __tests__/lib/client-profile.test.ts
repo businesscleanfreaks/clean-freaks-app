@@ -92,7 +92,7 @@ describe("getting in", () => {
 const facts = (over: Partial<ClientListFacts> = {}): ClientListFacts => ({
   isActive: true, isTrial: false, pausedNow: false, hasRecurringSchedule: true, monthlyRecurring: 2050,
   pausedMonthly: 0, payType: "FLAT_RATE", rate: 2050, scheduleText: "1x Weekly: Thu", lastVisit: null,
-  nextVisit: null, visitRate: null, trailing90: 0, hasAnyVisits: true, ...over,
+  nextVisit: null, visitRate: null, lastThreeMonths: 0, hasAnyVisits: true, ...over,
 })
 
 describe("the header", () => {

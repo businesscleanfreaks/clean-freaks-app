@@ -14,7 +14,7 @@ import {
 import { getPayoutSettings } from '@/lib/payout-settings'
 import { businessDayKey, businessNow } from '@/lib/business-time'
 import { buildClientListFacts } from '@/lib/client-listing-facts'
-import { currentMonthPeriod, monthTotalsByClient } from '@/lib/month-figures'
+import { currentMonthPeriod, lastThreeMonthsByClient, monthTotalsByClient } from '@/lib/month-figures'
 import { totalsFor } from '@/lib/dashboard-period'
 
 export const dynamic = 'force-dynamic'
@@ -161,6 +161,7 @@ async function listingFor(client: NonNullable<Awaited<ReturnType<typeof getClien
       lastVisit: last._max.date,
       nextVisit: next._min.date,
       nearbyVisits: nearby.map(v => ({ date: v.date, clientRate: v.clientRate, cleanerName: v.subcontractor?.name ?? null })),
+      lastThreeMonths: (await lastThreeMonthsByClient(undefined, [client.id])).get(client.id) ?? 0,
     },
     today,
   )

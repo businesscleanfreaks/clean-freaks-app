@@ -115,7 +115,6 @@ export function useClientDetail({ client: initialClient, onDataChange }: UseClie
     }
 
     void globalMutate('/api/clients/data')
-    void globalMutate('/api/dashboard-stats')
     void globalMutate('/api/calendar/data')
     onDataChange?.()
   }
@@ -515,7 +514,6 @@ export function useClientDetail({ client: initialClient, onDataChange }: UseClie
       showSuccess('Client archived')
       // Invalidate SWR caches and navigate
       globalMutate('/api/clients/data')
-      globalMutate('/api/dashboard-stats')
       router.push('/clients')
       router.refresh()
     } catch {
@@ -549,7 +547,6 @@ export function useClientDetail({ client: initialClient, onDataChange }: UseClie
       showSuccess('Client permanently deleted')
       // Invalidate SWR caches and navigate
       globalMutate('/api/clients/data')
-      globalMutate('/api/dashboard-stats')
       router.push('/clients')
       router.refresh()
     } catch {

@@ -154,4 +154,21 @@ describe('the Dashboard, the Clients list and the profile show the same month', 
     expect(got.list).toBe(shown(2200))
     expect(got.profile).toBe(profileShown(2200))
   })
+
+  it('the last three months count a flat month once, not once per clean', async () => {
+    // Josh, Oct 27: Dordick read $750,770 "last 90 days" for about three
+    // months at $10,385, because each flat visit carries the month's price.
+    const c = await client('Flat Months Co', 'FLAT_RATE')
+    const s = await c.schedule(5000, 4300, { startDate: noon('2026-07-01') })
+    for (const m of ['07', '08', '09']) {
+      for (const d of ['06', '13', '20', '27']) await c.visit(s.id, `2026-${m}-${d}`, 5000, 4300)
+    }
+    await c.visit(s.id, '2026-10-05', 5000, 4300)
+
+    const list = await (await clientsData()).json()
+    const row = list.find((x: { id: string }) => x.id === c.id)
+    expect(row.listing.facts.lastThreeMonths).toBe(15000)
+    const detail = await (await clientDetail(new Request(`http://test/clients/${c.id}`), { params: { id: c.id } })).json()
+    expect(detail.listing.facts.lastThreeMonths).toBe(15000)
+  })
 })

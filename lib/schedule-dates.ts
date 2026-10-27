@@ -128,6 +128,16 @@ function getLastWeekdayOfMonth(year: number, month: number, weekday: number): Da
 }
 
 /**
+ * The day a weekly-kind schedule saved without days runs on: its series'
+ * first clean (the cadence anchor), not this interval's start. A split
+ * starts the new interval on the change's date, and taking that date's
+ * weekday moved the clean to another day (Design Studio VOID, Josh Oct 27).
+ */
+export function defaultWeekday(startDate: Date | string, cadenceAnchor?: Date | string | null): number {
+  return parseUtcDateOnly(cadenceAnchor ?? startDate).getUTCDay()
+}
+
+/**
  * Calculate all candidate job dates for a schedule's parameters.
  * Pure function — no database access.
  * @param rangeEnd Optional end date. Defaults to 3 months from now.
@@ -149,7 +159,7 @@ export function calculateScheduleDates(params: ScheduleDateParams, rangeEnd?: Da
 
   if (weekInterval) {
     const parsedDaysOfWeek = params.daysOfWeek ? JSON.parse(params.daysOfWeek) : []
-    const daysOfWeek = parsedDaysOfWeek.length > 0 ? parsedDaysOfWeek : [startDate.getUTCDay()]
+    const daysOfWeek = parsedDaysOfWeek.length > 0 ? parsedDaysOfWeek : [defaultWeekday(startDate, params.cadenceAnchor)]
     // Parity comes from the original series, so a split keeps the client's
     // existing rhythm instead of restarting it on the effective date.
     const anchor = params.cadenceAnchor ? parseUtcDateOnly(params.cadenceAnchor) : startDate

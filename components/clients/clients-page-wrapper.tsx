@@ -655,7 +655,6 @@ export function ClientsPageWrapper({ clients, prefillProspect }: ClientsPageWrap
         onClose={closeAddClient}
         onCreated={() => {
           mutate("/api/clients/data")
-          mutate("/api/dashboard-stats")
         }}
         onBookFirstClean={(clientId: string) => {
           setShowWizard(false)

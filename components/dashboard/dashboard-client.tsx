@@ -22,6 +22,7 @@ import {
 import { SkeletonPulse } from "@/components/ui/skeleton-pulse"
 import { showError, showSuccess } from "@/lib/toast"
 import { periodHeading, type PeriodBasis } from "@/lib/dashboard-period"
+import { expenseBasisLabel, projectedExpenseBasis } from "@/lib/expense-basis"
 
 interface ClientOverviewRow {
   id: string
@@ -170,8 +171,13 @@ export function DashboardClient() {
     periodJobCount: 0,
   }
   const projected = projectedSettings.data?.projectedExpenses || emptyProjected
-  const projectedExpenseTotal = Object.values(projected).reduce((sum, value) => sum + value, 0)
   const actualExpenseTotal = expenses.data?.total || 0
+  // The saved budget, or else what the expense list shows a month costs.
+  const expenseBasis = projectedExpenseBasis(
+    Object.values(projected).reduce((sum, value) => sum + value, 0),
+    (expenses.data?.months || []).map(item => item.total),
+  )
+  const projectedExpenseTotal = expenseBasis.amount
   const projectedNet = totals.avgProfit - projectedExpenseTotal
   const projectedMargin = totals.avgRevenue ? (projectedNet / totals.avgRevenue) * 100 : 0
   const actualNet = totals.periodProfit - actualExpenseTotal
@@ -271,11 +277,11 @@ export function DashboardClient() {
                 </button>
               </div>
 
-              {overview.isLoading || projectedSettings.isLoading ? (
+              {overview.isLoading || projectedSettings.isLoading || expenses.isLoading ? (
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">{Array.from({ length: 5 }, (_, index) => <SkeletonPulse key={index} className="h-[108px] w-full" rounded="lg" />)}</div>
               ) : (
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-                  <MetricCard label="Net profit" value={`${projectedNet < 0 ? "-" : ""}${formatCurrency(projectedNet)}`} sub={`after ${money.format(projectedExpenseTotal)}/mo expenses`} tone={projectedNet >= 0 ? "good" : "bad"} />
+                  <MetricCard label="Net profit" value={`${projectedNet < 0 ? "-" : ""}${formatCurrency(projectedNet)}`} sub={expenseBasisLabel(expenseBasis, money.format)} tone={projectedNet >= 0 ? "good" : "bad"} />
                   <MetricCard label="Net margin" value={`${projectedMargin.toFixed(1)}%`} />
                   <MetricCard label="Revenue" value={formatCurrency(totals.avgRevenue)} />
                   <MetricCard label="Gross profit" value={formatCurrency(totals.avgProfit)} sub="after cleaner pay" />

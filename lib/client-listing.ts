@@ -56,7 +56,7 @@ export interface ClientListFacts {
   /** What the next visit (or else the last one) is charged. */
   visitRate: number | null
   /** Revenue from visits in the 90 days before today. */
-  trailing90: number
+  lastThreeMonths: number
   hasAnyVisits: boolean
 }
 
@@ -206,7 +206,7 @@ export function clientListDisplay(facts: ClientListFacts, today: Date, month: Cl
           : `As-needed · last ${shortDay(facts.lastVisit)}`,
         money: monthMoney,
         moneyMuted: !hasMonth,
-        rateSub: perClean ?? (facts.trailing90 > 0 ? `last 90d ${shortMoney(facts.trailing90)}` : "per visit"),
+        rateSub: perClean ?? (facts.lastThreeMonths > 0 ? `last 3 mo ${shortMoney(facts.lastThreeMonths)}` : "per visit"),
       }
     case "inactive":
       return {

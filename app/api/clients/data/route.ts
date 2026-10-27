@@ -5,7 +5,7 @@ import { businessDayKey } from "@/lib/business-time"
 import { buildClientListFacts, type FactSchedule } from "@/lib/client-listing-facts"
 import { areaFromAddress, firstArea } from "@/lib/address-area"
 import { photoUrl } from "@/lib/photos"
-import { currentMonthPeriod, monthTotalsByClient } from "@/lib/month-figures"
+import { currentMonthPeriod, lastThreeMonthsByClient, monthTotalsByClient } from "@/lib/month-figures"
 import { totalsFor } from "@/lib/dashboard-period"
 
 export const dynamic = 'force-dynamic'
@@ -39,7 +39,7 @@ export async function GET() {
     const today = new Date(`${todayKey}T12:00:00.000Z`)
     const dayStart = new Date(`${todayKey}T00:00:00.000Z`)
 
-    const [clients, lastByLocation, nextByLocation, nearbyVisits, thisMonth] = await Promise.all([
+    const [clients, lastByLocation, nextByLocation, nearbyVisits, thisMonth, lastThree] = await Promise.all([
       prisma.client.findMany({
         select: {
           id: true,
@@ -122,6 +122,7 @@ export async function GET() {
       }),
       // This month's money, the figure the Dashboard shows (lib/month-figures.ts).
       monthTotalsByClient(currentMonthPeriod()),
+      lastThreeMonthsByClient(),
     ])
 
     const lastMap = new Map(lastByLocation.map(r => [r.locationId, r._max.date]))
@@ -171,6 +172,7 @@ export async function GET() {
           nearbyVisits: locationIds
             .flatMap(id => nearbyMap.get(id) ?? [])
             .map(v => ({ date: v.date, clientRate: v.clientRate, cleanerName: v.subcontractor?.name ?? null })),
+          lastThreeMonths: lastThree.get(client.id) ?? 0,
         },
         today,
       )

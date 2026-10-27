@@ -98,3 +98,21 @@ export async function monthTotalsByClient(
   const visits = await monthVisits(period, clientIds)
   return periodTotalsByClient(toPeriodJobs(visits))
 }
+
+/**
+ * Each client's money over the three full months before this one, each
+ * counted the Dashboard's way. This was a 90-day sum of visit prices, and a
+ * flat client's visits each carry the month's price, so Dordick read
+ * $750,770 for about three months of $10,385 (Josh, Oct 27).
+ */
+export async function lastThreeMonthsByClient(
+  now: Date = businessNow(),
+  clientIds?: readonly string[],
+): Promise<Map<string, number>> {
+  const months = [1, 2, 3].map(back => monthPeriod(now.getFullYear(), now.getMonth() - back, now))
+  const totals = new Map<string, number>()
+  for (const byClient of await Promise.all(months.map(m => monthTotalsByClient(m, clientIds)))) {
+    byClient.forEach((t, clientId) => totals.set(clientId, Math.round(((totals.get(clientId) ?? 0) + t.revenue) * 100) / 100))
+  }
+  return totals
+}

@@ -685,9 +685,6 @@ Primary files:
 app/page.tsx
 components/dashboard/dashboard-client.tsx
 app/api/dashboard/client-overview/route.ts
-app/api/dashboard/metrics/route.ts
-app/api/dashboard/profit-loss/route.ts
-app/api/dashboard-stats/route.ts
 ```
 
 Dashboard numbers are only as accurate as:
@@ -864,10 +861,7 @@ GET  /api/payables/history
 ### Settings, Dashboard, Search, Admin
 
 ```text
-GET  /api/dashboard-stats
 GET  /api/dashboard/client-overview
-GET  /api/dashboard/metrics
-GET  /api/dashboard/profit-loss
 GET  /api/settings/email
 PUT  /api/settings/email
 POST /api/settings/email/test

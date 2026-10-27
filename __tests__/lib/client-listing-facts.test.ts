@@ -38,6 +38,7 @@ const input = (over: Partial<FactInput> = {}): FactInput => ({
   lastVisit: null,
   nextVisit: null,
   nearbyVisits: [],
+  lastThreeMonths: 0,
   ...over,
 })
 
@@ -232,17 +233,16 @@ describe("building a client's facts", () => {
     expect(facts.visitRate).toBe(250)
   })
 
-  it("totals the last 90 days only, not the future and not older work", () => {
+  it("passes the last three months through as worked out for the Dashboard", () => {
+    // It used to add up 90 days of visit prices here, and each flat visit
+    // carries the month's price: Dordick read $750,770 (Josh, Oct 27). The
+    // figure now comes from lib/month-figures.ts, each month counted once.
     const { facts } = build({
       lastVisit: day(9, 10),
-      nearbyVisits: [
-        { date: day(5, 1), clientRate: 999, cleanerName: null },
-        { date: day(7, 1), clientRate: 200, cleanerName: null },
-        { date: day(9, 10), clientRate: 300, cleanerName: null },
-        { date: day(10, 3), clientRate: 400, cleanerName: null },
-      ],
+      nearbyVisits: [{ date: day(9, 10), clientRate: 10385, cleanerName: null }],
+      lastThreeMonths: 31155,
     })
-    expect(facts.trailing90).toBe(500)
+    expect(facts.lastThreeMonths).toBe(31155)
   })
 
   it("takes the cleaner from the schedules when there are any", () => {

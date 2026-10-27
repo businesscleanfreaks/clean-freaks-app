@@ -28,7 +28,7 @@ const facts = (over: Partial<ClientListFacts> = {}): ClientListFacts => ({
   lastVisit: null,
   nextVisit: null,
   visitRate: null,
-  trailing90: 0,
+  lastThreeMonths: 0,
   hasAnyVisits: false,
   ...over,
 })
@@ -145,7 +145,7 @@ describe("what each row says", () => {
   })
 
   it("names the next visit for an as-needed client, with its price per clean", () => {
-    const d = clientListDisplay(facts({ hasAnyVisits: true, payType: "PER_CLEAN", nextVisit: day(10, 3), visitRate: 250, trailing90: 1200 }), TODAY, month(250))
+    const d = clientListDisplay(facts({ hasAnyVisits: true, payType: "PER_CLEAN", nextVisit: day(10, 3), visitRate: 250, lastThreeMonths: 1200 }), TODAY, month(250))
     expect(d.scheduleLine).toBe("As-needed · next Oct 3")
     expect(d.money).toBe("$250")
     expect(d.rateSub).toBe("$250/clean")
@@ -153,9 +153,9 @@ describe("what each row says", () => {
 
   it("never calls a flat client's visit price a per-clean price", () => {
     // Knox: flat $1,045 a month read "$1,045/clean" once its schedule ended.
-    const d = clientListDisplay(facts({ hasAnyVisits: true, payType: "FLAT_RATE", lastVisit: day(9, 7), visitRate: 1045, trailing90: 1045 }), TODAY, NONE)
+    const d = clientListDisplay(facts({ hasAnyVisits: true, payType: "FLAT_RATE", lastVisit: day(9, 7), visitRate: 1045, lastThreeMonths: 3135 }), TODAY, NONE)
     expect(d.money).toBe("–")
-    expect(d.rateSub).toBe("last 90d $1k")
+    expect(d.rateSub).toBe("last 3 mo $3.1k")
   })
 
   it("falls back to the last visit when nothing is booked", () => {

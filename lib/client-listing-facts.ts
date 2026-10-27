@@ -12,6 +12,7 @@
 import { getScheduleLifecycle, getPrimaryScheduleForDisplay } from "./schedule-timing"
 import { getAverageScheduleOccurrencesPerMonth } from "./schedule-averages"
 import { normaliseMonthlyPattern } from "./monthly-pattern"
+import { defaultWeekday } from "./schedule-dates"
 import type { ClientListFacts } from "./client-listing"
 
 export interface FactSchedule {
@@ -47,8 +48,10 @@ export interface FactInput {
   lastVisit: Date | null
   /** Earliest non-cancelled visit from today onward, however far ahead. */
   nextVisit: Date | null
-  /** Non-cancelled visits in a window around today, for rates and the 90-day total. */
+  /** Non-cancelled visits in a window around today, for the visit rate. */
   nearbyVisits: FactVisit[]
+  /** Money over the last three full months (lib/month-figures.ts), not worked out here. */
+  lastThreeMonths: number
 }
 
 export interface ClientListFactResult {
@@ -115,9 +118,10 @@ export function scheduleWording(
   daysOfWeek: string | null,
   monthlyPattern: string | null,
   startDate?: Date | null,
+  cadenceAnchor?: Date | null,
 ): string {
   const saved = parseDays(daysOfWeek)
-  const days = saved.length === 0 && startDate && WEEKLY_KINDS.has(frequency) ? [startDate.getUTCDay()] : saved
+  const days = saved.length === 0 && startDate && WEEKLY_KINDS.has(frequency) ? [defaultWeekday(startDate, cadenceAnchor)] : saved
   const list = days.length > 0 ? dayList(days) : ""
   const withDays = (label: string) => (list ? `${label}: ${list}` : label)
 
@@ -231,12 +235,6 @@ export function buildClientListFacts(input: FactInput, today: Date): ClientListF
   // already been ended by the pause, so its end date is ignored here.
   const pausedMonthly = paused.reduce((sum, s) => sum + pausedValue(s), 0)
 
-  const dayStart = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
-  const ninetyDaysAgo = dayStart - 90 * DAY_MS
-  const trailing90 = input.nearbyVisits
-    .filter(v => v.date.getTime() >= ninetyDaysAgo && v.date.getTime() < dayStart)
-    .reduce((sum, v) => sum + (v.clientRate || 0), 0)
-
   const sameDay = (a: Date, b: Date | null) =>
     !!b &&
     a.getUTCFullYear() === b.getUTCFullYear() &&
@@ -263,12 +261,12 @@ export function buildClientListFacts(input: FactInput, today: Date): ClientListF
     payType: describing ? (describing.clientPayType ?? input.billingType) : input.billingType,
     rate: describing ? describing.defaultClientRate : null,
     scheduleText: describing
-      ? scheduleWording(describing.frequency, describing.daysOfWeek, describing.monthlyPattern, describing.startDate)
+      ? scheduleWording(describing.frequency, describing.daysOfWeek, describing.monthlyPattern, describing.startDate, describing.cadenceAnchor)
       : "",
     lastVisit: input.lastVisit,
     nextVisit: input.nextVisit,
     visitRate: visitRow ? visitRow.clientRate : null,
-    trailing90,
+    lastThreeMonths: input.lastThreeMonths,
     hasAnyVisits: !!(input.lastVisit || input.nextVisit),
   }
 

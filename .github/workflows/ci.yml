@@ -1,10 +1,12 @@
 name: CI
 
 # Safety gate: run the full test suite (unit + real-DB integration) on every
-# push to main and every PR. A red run flags a broken change before it ships.
+# push to any branch and every PR. A red run flags a broken change before it
+# ships. It ran on main only, so the practice branch and the weekly work were
+# never checked by it (Josh, Oct 27).
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
 
 jobs:
