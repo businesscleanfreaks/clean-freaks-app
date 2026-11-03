@@ -166,7 +166,8 @@ export function clientListDisplay(facts: ClientListFacts, today: Date, month: Cl
   const status = deriveClientStatus(facts, today)
   const base = { status, statusLabel: STATUS_META[status].label }
   const isFlat = facts.payType === "FLAT_RATE"
-  const hasMonth = month.revenue > 0 || month.jobCount > 0
+  // Any clean or any money this month; the profile uses the same rule.
+  const hasMonth = month.jobCount > 0 || month.revenue !== 0 || month.cleanerCost !== 0
   const monthMoney = hasMonth ? wholeMoney(month.revenue) : "–"
   // A flat client's visit carries the month's price, which is not a per-clean price.
   const perClean = !isFlat && facts.visitRate != null ? `${visitMoney(facts.visitRate)}/clean` : null

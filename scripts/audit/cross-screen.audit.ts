@@ -27,8 +27,8 @@ import { GET as clientDetail } from '@/app/api/clients/[id]/route'
 import { GET as invoiceCandidates } from '@/app/api/invoices/candidates/route'
 import { GET as cleanersData } from '@/app/api/cleaners/data/route'
 import { GET as payablesData } from '@/app/api/payables/data/route'
-import { clientListDisplay, deriveClientStatus, wholeMoney } from '@/lib/client-listing'
-import { headerFigures, money, monthMoneyFrom } from '@/lib/client-profile'
+import { clientListDisplay, deriveClientStatus } from '@/lib/client-listing'
+import { headerFigures, monthMoneyFrom } from '@/lib/client-profile'
 import { businessNow } from '@/lib/business-time'
 
 const MONTH = process.env.AUDIT_MONTH ?? '2026-10'
@@ -143,8 +143,18 @@ describe(`cross-screen audit ${MONTH}`, () => {
         const flags: string[] = []
         if (r.sheetBilled != null && r.dashboard != null && Math.abs(r.sheetBilled - r.dashboard) > 0.5) flags.push('dash≠sheet')
         if (r.dashboard != null && r.invoiceTotal != null && Math.abs(r.dashboard - r.invoiceTotal) > 0.5) flags.push('invoice≠dash')
-        if (r.profile && r.dashboard != null && !r.profile.endsWith(money(r.dashboard))) flags.push('profile≠dash')
-        if (r.list && r.dashboard != null && r.dashboard !== 0 && !r.list.endsWith(wholeMoney(r.dashboard))) flags.push('list≠dash')
+        // The figure each screen shows, as a number ("–" is nothing this month).
+        const shownAmount = (text?: string) => {
+          const m = text?.match(/-?\$[\d,]+(\.\d+)?$/)
+          return m ? Number(m[0].replace(/[$,]/g, '')) : null
+        }
+        const listAmount = shownAmount(r.list)
+        const profileAmount = shownAmount(r.profile)
+        const agrees = (shown: number | null) =>
+          r.dashboard == null || (shown == null ? r.dashboard === 0 : Math.abs(shown - r.dashboard) < 1)
+        if (r.profile && !agrees(profileAmount)) flags.push('profile≠dash')
+        if (r.list && !agrees(listAmount)) flags.push('list≠dash')
+        if (r.list && r.profile && (listAmount == null) !== (profileAmount == null)) flags.push('list≠profile')
         if (r.cleanersOwed != null && r.cleanersRows != null && Math.abs(r.cleanersOwed - r.cleanersRows) > 0.5) flags.push('pay rows≠owed')
         if (r.sheetCleaner != null && r.dashboardCleaner != null && Math.abs(r.sheetCleaner - r.dashboardCleaner) > 0.5) flags.push('pay≠sheet')
         return [r.client, num(r.sheetBilled), num(r.dashboard), r.list ?? '-', r.profile ?? '-', r.invoices ?? '-', num(r.sheetCleaner), num(r.dashboardCleaner), num(r.cleanersOwed), num(r.cleanersRows), flags.join(' ')].join('\t')

@@ -12,7 +12,7 @@ import {
   readAccess,
   scheduleHeadline,
 } from "@/lib/client-profile"
-import type { ClientListFacts } from "@/lib/client-listing"
+import { clientListDisplay, type ClientListFacts } from "@/lib/client-listing"
 
 const day = (m: number, d: number, y = 2026) => new Date(Date.UTC(y, m - 1, d, 12, 0, 0))
 
@@ -112,6 +112,13 @@ describe("the header", () => {
       .toMatchObject({ label: "Paused", value: "–", sub: "was $2,050/mo" })
     expect(headerFigures("paused", facts({ pausedNow: true, pausedMonthly: 1328, payType: "PER_CLEAN", rate: 569 }), monthMoneyFrom({ revenue: 0, cleanerCost: 0 })).sub)
       .toBe("was $569/clean")
+  })
+
+  it("reads a month of $0 cleans as $0, as the Clients list does", () => {
+    // The Beehive's only November clean: a $0 trial night.
+    expect(headerFigures("trial", facts(), monthMoneyFrom({ revenue: 0, cleanerCost: 0, jobCount: 1 })).value).toBe("$0")
+    expect(clientListDisplay(facts({ isTrial: true }), new Date(Date.UTC(2026, 10, 3, 12)), { revenue: 0, cleanerCost: 0, jobCount: 1 }).money).toBe("$0")
+    expect(headerFigures("trial", facts(), monthMoneyFrom({ revenue: 0, cleanerCost: 0, jobCount: 0 })).value).toBe("–")
   })
 
   it("never calls a flat client's visit price a per-clean price", () => {

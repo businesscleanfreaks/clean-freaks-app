@@ -202,6 +202,8 @@ export interface MonthMoney {
   client: number
   cleaners: number
   margin: number
+  /** Cleans this month, so a month of $0 cleans reads $0, not "nothing". */
+  visits: number
 }
 
 /**
@@ -210,8 +212,13 @@ export interface MonthMoney {
  * to work it out here from its own schedules and cleans, without add-ons, so
  * Everybody Gym read $5,000 here and $5,155 on the Dashboard.
  */
-export function monthMoneyFrom(figure: { revenue: number; cleanerCost: number }): MonthMoney {
-  return { client: figure.revenue, cleaners: figure.cleanerCost, margin: figure.revenue - figure.cleanerCost }
+export function monthMoneyFrom(figure: { revenue: number; cleanerCost: number; jobCount?: number }): MonthMoney {
+  return {
+    client: figure.revenue,
+    cleaners: figure.cleanerCost,
+    margin: figure.revenue - figure.cleanerCost,
+    visits: figure.jobCount ?? 0,
+  }
 }
 
 export interface HeaderFigures {
@@ -233,7 +240,10 @@ export function headerFigures(status: ClientListStatus, facts: ClientListFacts, 
     sub: `${money(month.margin)} margin · cleaners ${money(month.cleaners)}`,
     subColor: month.margin >= 0 ? "#1f8a5b" : "#b4413a",
   }
-  const hasMonth = month.client !== 0 || month.cleaners !== 0
+  // The Clients list's rule (lib/client-listing.ts): any clean or any money.
+  // The Beehive's only November clean is a $0 trial night: the list said
+  // "$0" and the profile "–" (cross-screen check, Nov 3).
+  const hasMonth = month.visits > 0 || month.client !== 0 || month.cleaners !== 0
   const perClean = facts.payType !== "FLAT_RATE" && facts.visitRate ? `${money(facts.visitRate)}/clean` : ""
   switch (status) {
     case "recurring":
