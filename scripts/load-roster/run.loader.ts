@@ -95,7 +95,7 @@ interface Spec {
     skip?: boolean
     moveTo?: string
     note?: string
-    set?: { cleaner?: string; clientRate?: number; cleanerRate?: number }
+    set?: { cleaner?: string; clientRate?: number; cleanerRate?: number; begin?: string; end?: string }
   }>
   oneOffs?: Array<{
     client: string
@@ -578,6 +578,8 @@ describe('roster load', () => {
         ...(v.set?.cleaner ? { subcontractorId: await cleanerId(v.set.cleaner) } : {}),
         ...(v.set?.clientRate !== undefined ? { clientRate: v.set.clientRate } : {}),
         ...(v.set?.cleanerRate !== undefined ? { subcontractorRate: v.set.cleanerRate } : {}),
+        // An arrival window for this one visit (Hyena Nov 4: 12:30 to 1 PM).
+        ...(v.set?.begin ? { startTime: null, startWindowBegin: v.set.begin, startWindowEnd: v.set.end ?? null } : {}),
       }
       if (v.skip && visit.status === 'CANCELLED') { say(`  - ${label}: already skipped`); continue }
       if (v.note && !v.skip && !v.moveTo && !v.set && (visit.notes ?? '').includes(v.note)) { say(`  - ${label}: already noted`); continue }
