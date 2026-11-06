@@ -74,7 +74,9 @@ interface Spec {
   payMethods: Array<{ client: string; payMethod: string; note?: string }>
   removeAddOns: Array<{ client: string; clientRate: number }>
   /** Each change starts on its own real date (`effective`), not one date for all. */
-  changes: Array<{ client: string; location?: string; effective?: string; set: Record<string, unknown>; addOns?: AddOnSpec[] }>
+  /** `carryAddOns: false`: the plan's monthly extras end with the old terms
+   * (Sam Darring's $30 supplies when he went per clean, Nov 6). */
+  changes: Array<{ client: string; location?: string; effective?: string; set: Record<string, unknown>; addOns?: AddOnSpec[]; carryAddOns?: boolean }>
   /** Week parity for an every-N-weeks schedule. Without `from`, the whole
    * interval: re-anchoring part of one leaves the earlier months on the old
    * weeks while a later rebuild fills them on the new ones (doubles). */
@@ -96,6 +98,8 @@ interface Spec {
     moveTo?: string
     note?: string
     set?: { cleaner?: string; clientRate?: number; cleanerRate?: number; begin?: string; end?: string }
+    /** An extra done on this one visit (Rajiv's windows on Oct 6). */
+    addOn?: { description: string; clientRate: number; cleanerRate: number }
   }>
   oneOffs?: Array<{
     client: string
@@ -366,14 +370,15 @@ describe('roster load', () => {
         endDate: current.endDate ? iso(current.endDate) : null,
         defaultClientRate: (s.clientRate as number) ?? current.defaultClientRate,
         defaultSubcontractorRate: (s.cleanerRate as number) ?? current.defaultSubcontractorRate,
-        clientPayType: current.clientPayType,
+        // Flat to per clean (Sam Darring from October, Nov 6).
+        clientPayType: (s.clientPayType as string) ?? current.clientPayType,
         subcontractorPayType: (s.cleanerPayType as string) ?? current.subcontractorPayType,
         subcontractorId: s.cleaner ? await cleanerId(s.cleaner as string) : current.subcontractorId,
         timeType: s.begin ? 'WINDOW' : current.timeType,
         startTime: s.begin ? null : current.startTime,
         startWindowBegin: (s.begin as string) ?? current.startWindowBegin,
         startWindowEnd: (s.end as string) ?? current.startWindowEnd,
-        carryForwardRecurringAddOns: !noCarryForward.has(ch.client),
+        carryForwardRecurringAddOns: ch.carryAddOns !== false && !noCarryForward.has(ch.client),
       }
       const what = Object.entries(s).map(([k, v]) => `${k}=${Array.isArray(v) ? v.join('/') : v}`).join(', ')
       // A run that stopped partway leaves some changes made: the current
@@ -386,6 +391,7 @@ describe('roster load', () => {
         && body.defaultClientRate === current.defaultClientRate
         && body.defaultSubcontractorRate === current.defaultSubcontractorRate
         && body.subcontractorPayType === current.subcontractorPayType
+        && body.clientPayType === current.clientPayType
         && body.subcontractorId === current.subcontractorId
         && body.startWindowBegin === current.startWindowBegin
         && body.startWindowEnd === current.startWindowEnd
@@ -483,16 +489,8 @@ describe('roster load', () => {
         // A clean after the end date never happened, past or future.
         await removeVisits({ scheduleId: s.id, date: { gt: noon(e.endDate) } }, `visits after ${e.endDate}`)
       }
-      // The client itself is over: inactive, the way "Cancel client" leaves it.
-      if (e.deactivate) {
-        const client = await prisma.client.findFirst({ where: { name: { in: knownAs(e.client) } } })
-        if (!client) throw new Error(`${e.client}: not found`)
-        say('    client marked inactive')
-        if (APPLY) {
-          const res = await putClient(req({ isActive: false }, 'PUT'), { params: { id: client.id } })
-          expect(res.status, `${e.client} inactive`).toBe(200)
-        }
-      }
+      // Marked inactive in step 18, after the fill: an inactive client's
+      // schedules are skipped by the fill and by the nightly completion.
     }
 
     say('\n8. Stopped (on request only)')
@@ -583,10 +581,22 @@ describe('roster load', () => {
       }
       if (v.skip && visit.status === 'CANCELLED') { say(`  - ${label}: already skipped`); continue }
       if (v.note && !v.skip && !v.moveTo && !v.set && (visit.notes ?? '').includes(v.note)) { say(`  - ${label}: already noted`); continue }
-      say(`  - ${label}: ${v.skip ? 'skip' : v.moveTo ? `move to ${v.moveTo}` : JSON.stringify(v.set ?? { note: v.note })}`)
-      if (APPLY) {
-        const res = await putJob(req(body, 'PUT'), { params: Promise.resolve({ id: visit.id }) })
-        expect(res.status, `${label}: ${JSON.stringify(await res.clone().json()).slice(0, 200)}`).toBe(200)
+      if (Object.keys(body).length > 0) {
+        say(`  - ${label}: ${v.skip ? 'skip' : v.moveTo ? `move to ${v.moveTo}` : JSON.stringify(v.set ?? { note: v.note })}`)
+        if (APPLY) {
+          const res = await putJob(req(body, 'PUT'), { params: Promise.resolve({ id: visit.id }) })
+          expect(res.status, `${label}: ${JSON.stringify(await res.clone().json()).slice(0, 200)}`).toBe(200)
+        }
+      }
+      if (v.addOn) {
+        const there = await prisma.addOnService.findFirst({ where: { jobId: visit.id, description: v.addOn.description } })
+        if (there) { say(`  - ${label}: extra ${v.addOn.description} already there`); continue }
+        say(`  - ${label}: extra ${v.addOn.description} $${v.addOn.clientRate} (cleaner $${v.addOn.cleanerRate})`)
+        if (APPLY) {
+          await prisma.addOnService.create({
+            data: { jobId: visit.id, description: v.addOn.description, clientRate: v.addOn.clientRate, subcontractorRate: v.addOn.cleanerRate, isRecurring: false },
+          })
+        }
       }
     }
 
@@ -654,6 +664,28 @@ describe('roster load', () => {
       if (loc.address === a.address) { say(`  - ${a.client} · ${a.location}: already ${a.address}`); continue }
       say(`  - ${a.client} · ${a.location}: ${loc.address} -> ${a.address}`)
       if (APPLY) await prisma.location.update({ where: { id: loc.id }, data: { address: a.address } })
+    }
+
+    // Last, because "Cancel client" stops the client's schedules, and the fill
+    // (step 11) and the nightly completion skip stopped schedules. Done first
+    // here, the shifted visits were never made and the past ones stayed
+    // "scheduled", so CrossFit's Oct 7 and 21 and Sam Darring's Oct 11 were
+    // missing from October (Nov 6). Their cleans up to the end date happened,
+    // so they are marked done first, as the nightly job would have while the
+    // client was active.
+    say('\n18. Clients that are over: marked inactive')
+    for (const e of spec.ends.filter(x => x.deactivate)) {
+      const client = await prisma.client.findFirst({ where: { name: { in: knownAs(e.client) } } })
+      if (!client) throw new Error(`${e.client}: not found`)
+      if (!client.isActive) { say(`  - ${e.client}: inactive already`); continue }
+      const lastDone = [businessTodayKey(), e.endDate].sort()[0] // the earlier of today and the end date
+      const done = { location: { clientId: client.id }, status: 'SCHEDULED', date: { lte: noon(lastDone), lt: noon(businessTodayKey()) } }
+      say(`  - ${e.client}: ${await prisma.job.count({ where: done })} clean(s) to ${lastDone} marked done; client marked inactive`)
+      if (APPLY) {
+        await prisma.job.updateMany({ where: done, data: { status: 'COMPLETED' } })
+        const res = await putClient(req({ isActive: false }, 'PUT'), { params: { id: client.id } })
+        expect(res.status, `${e.client} inactive`).toBe(200)
+      }
     }
 
     say('\nDone.')
