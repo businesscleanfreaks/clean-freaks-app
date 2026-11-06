@@ -5,6 +5,7 @@ import { mutate as globalMutate } from "swr"
 import { useClientDetail } from "../use-client-detail"
 import { ClientDetailModals } from "../client-detail-modals"
 import { PauseServiceModal } from "../cockpit/pause-service-modal"
+import { ClientStopModal } from "./client-stop-modal"
 import { TrialStatusPanel } from "../cockpit/trial-status-panel"
 import type { ClientWithDetails } from "@/lib/types"
 import type { ClientListFactResult } from "@/lib/client-listing-facts"
@@ -76,6 +77,7 @@ export function ProfileView({ client: initialClient, onDataChange }: { client: C
   const [tab, setTab] = useState<Tab>("overview")
   const [autoBook, setAutoBook] = useState(false)
   const [breakFor, setBreakFor] = useState<string | null>(null)
+  const [stopMode, setStopMode] = useState<"stop" | "restart" | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [photoFor, setPhotoFor] = useState<PhotoTarget | null>(null)
@@ -119,13 +121,17 @@ export function ProfileView({ client: initialClient, onDataChange }: { client: C
     setPhotoFor({ owner: "location", id: loc.id, name: loc.name, url: locationPhotos.find(p => p.id === loc.id)?.url ?? null })
 
   const pausable = client.locations.flatMap(loc =>
-    (loc.schedules || []).filter(s => s.isActive).map(s => ({ id: s.id, locationName: loc.name, cadence: scheduleHeadline(s) })),
+    (loc.schedules || []).filter(s => s.isActive && !s.pauseFrom).map(s => ({
+      id: s.id,
+      locationName: loc.name,
+      cadence: scheduleHeadline(s),
+      flatClient: s.clientPayType === "FLAT_RATE",
+      flatCleaner: s.subcontractorPayType === "FLAT_RATE",
+    })),
   )
 
-  const reactivate = async () => {
-    const res = await fetch(`/api/clients/${client.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ isActive: true }) })
-    if (!res.ok) return showApiError(res, "Couldn't reactivate the client")
-    showSuccess("Client reactivated")
+  const afterStopRestart = () => {
+    setStopMode(null)
     globalMutate("/api/clients/data")
     state.onDataChange?.()
   }
@@ -148,6 +154,15 @@ export function ProfileView({ client: initialClient, onDataChange }: { client: C
           schedules={[...pausable.filter(s => s.id === breakFor), ...pausable.filter(s => s.id !== breakFor)]}
           onClose={() => setBreakFor(null)}
           onDone={() => { setBreakFor(null); state.onDataChange?.() }}
+        />
+      )}
+      {stopMode && (
+        <ClientStopModal
+          clientId={client.id}
+          clientName={client.name}
+          mode={stopMode}
+          onClose={() => setStopMode(null)}
+          onDone={afterStopRestart}
         />
       )}
       {renaming && <RenameModal state={state} onClose={() => setRenaming(false)} />}
@@ -226,8 +241,8 @@ export function ProfileView({ client: initialClient, onDataChange }: { client: C
                     <div style={{ position: "absolute", top: "calc(100% + 6px)", right: 0, width: 190, background: "#fff", border: `1px solid ${C.border}`, borderRadius: 11, boxShadow: "0 14px 40px rgba(40,30,10,0.18)", padding: 5, zIndex: 56 }}>
                       <div className="cfp-menu-item" onClick={() => { setMenuOpen(false); setRenaming(true) }}>Rename</div>
                       {client.isActive
-                        ? <div className="cfp-menu-item" style={{ color: "#b4413a" }} onClick={() => { setMenuOpen(false); state.handleArchiveClient() }}>Cancel client</div>
-                        : <div className="cfp-menu-item" onClick={() => { setMenuOpen(false); reactivate() }}>Reactivate client</div>}
+                        ? <div className="cfp-menu-item" style={{ color: "#b4413a" }} onClick={() => { setMenuOpen(false); setStopMode("stop") }}>Stop client</div>
+                        : <div className="cfp-menu-item" onClick={() => { setMenuOpen(false); setStopMode("restart") }}>Restart client</div>}
                     </div>
                   </>
                 )}

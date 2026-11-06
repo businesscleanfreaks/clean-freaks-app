@@ -4,15 +4,21 @@ import { revalidateClientPages } from '@/lib/revalidate'
 import { updateClientSchema } from '@/lib/validations'
 import { logger } from '@/lib/logger'
 import { requireAuth } from '@/lib/auth'
-import { regenerateJobsForSchedule } from '@/lib/regenerate-schedule-jobs'
 import { parseDateOnlyForStorage } from '@/lib/date-only'
-import { startOfDay } from 'date-fns'
 import {
   cadenceOverrideForClientPaymentRule,
   propertyTypeForClientPaymentRule,
 } from '@/lib/client-payment-rules'
 import { getPayoutSettings } from '@/lib/payout-settings'
-import { businessDayKey, businessNow } from '@/lib/business-time'
+import { businessDayKey, businessNow, businessTodayKey } from '@/lib/business-time'
+import { stopClient, restartClient, PauseError } from '@/lib/pause'
+import { z } from 'zod'
+
+const stopRestartDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Dates must be YYYY-MM-DD')
+const stopRestartSchema = z.object({
+  stopFrom: stopRestartDay.optional(),
+  restartFrom: stopRestartDay.optional(),
+})
 import { buildClientListFacts } from '@/lib/client-listing-facts'
 import { currentMonthPeriod, lastThreeMonthsByClient, monthTotalsByClient } from '@/lib/month-figures'
 import { totalsFor } from '@/lib/dashboard-period'
@@ -229,7 +235,8 @@ export async function PUT(
       clientData.propertyType = presetPropertyType
     }
 
-    // Detect if this is a pause/resume operation
+    // Stopping or restarting the client (lib/pause.ts): the dates come with
+    // the request, today in Los Angeles when not given.
     const isActiveChanging = clientData.isActive !== undefined
     let previousIsActive: boolean | undefined
 
@@ -239,6 +246,12 @@ export async function PUT(
         select: { isActive: true },
       })
       previousIsActive = existing?.isActive ?? true
+    }
+    const isStopping = isActiveChanging && previousIsActive === true && clientData.isActive === false
+    const isRestarting = isActiveChanging && previousIsActive === false && clientData.isActive === true
+    const dates = stopRestartSchema.safeParse(body)
+    if (!dates.success) {
+      return NextResponse.json({ error: dates.error.errors[0].message }, { status: 400 })
     }
 
     const payoutDefaults = paymentRulePresetProvided ? await getPayoutSettings() : null
@@ -260,6 +273,8 @@ export async function PUT(
         where: { id: params.id },
         data: {
           ...clientData,
+          // Stopping and restarting set this themselves, after their checks.
+          ...(isActiveChanging ? { isActive: previousIsActive } : {}),
           ...(startDate !== undefined && { startDate: parseDateOnlyForStorage(startDate) }),
         },
         include: {
@@ -276,147 +291,29 @@ export async function PUT(
       return updatedClient
     })
 
-    const isPausing = isActiveChanging && previousIsActive === true && clientData.isActive === false
-    const isResuming = isActiveChanging && previousIsActive === false && clientData.isActive === true
-    let regenerationErrors: Array<{scheduleId: string, error: string}> = []
-
-    if (isPausing) {
-      // Cancel all future SCHEDULED jobs for this client
-      const now = startOfDay(businessNow())
-      await prisma.job.updateMany({
-        where: {
-          location: { clientId: params.id },
-          status: 'SCHEDULED',
-          date: { gte: now },
-          invoiced: false,
-        },
-        data: { status: 'CANCELLED' },
-      })
-
-      // Deactivate all schedules
-      for (const location of client.locations) {
-        await prisma.schedule.updateMany({
-          where: { locationId: location.id },
-          data: { isActive: false },
-        })
-      }
-
-      logger.info(`[pauseClient] Paused client ${params.id}: cancelled future jobs and deactivated schedules`)
+    let stopSummary: Awaited<ReturnType<typeof stopClient>> | null = null
+    let restartSummary: Awaited<ReturnType<typeof restartClient>> | null = null
+    try {
+      if (isStopping) stopSummary = await stopClient(params.id, { from: dates.data.stopFrom })
+      if (isRestarting) restartSummary = await restartClient(params.id, dates.data.restartFrom ?? businessTodayKey())
+    } catch (error) {
+      if (error instanceof PauseError) return NextResponse.json({ error: error.message }, { status: error.status })
+      throw error
     }
-
-    if (isResuming) {
-      // First, clean up stale future jobs from the pause
-      // so regeneration doesn't hit unique constraint violations
-      const now = startOfDay(businessNow())
-      const locationIds = client.locations.map(l => l.id)
-
-      try {
-        // Find all CANCELLED+SCHEDULED future uninvoiced jobs for cleanup
-        const jobsToClean = await prisma.job.findMany({
-          where: {
-            location: { id: { in: locationIds } },
-            status: { in: ['CANCELLED', 'SCHEDULED'] },
-            date: { gte: now },
-            invoiced: false,
-            subcontractorPaid: false,
-          },
-          select: { id: true },
-        })
-
-        if (jobsToClean.length > 0) {
-          const jobIds = jobsToClean.map(j => j.id)
-
-          // Payment line items are deliberately NOT deleted here. This used to
-          // remove them to satisfy a NOT NULL foreign key; the key is now SET
-          // NULL, so a line keeps its money and its own description even if the
-          // clean goes. These jobs are filtered to unpaid ones anyway, so there
-          // should be none · and if there is one, destroying it is the last
-          // thing we want.
-
-          // Delete related add-on services linked to these jobs
-          await prisma.addOnService.deleteMany({
-            where: { jobId: { in: jobIds } },
-          })
-
-          // Now delete the jobs themselves
-          const cleanedUp = await prisma.job.deleteMany({
-            where: { id: { in: jobIds } },
-          })
-          logger.info(`[resumeClient] Cleaned up ${cleanedUp.count} future jobs for client ${params.id}`)
-        }
-      } catch (cleanupError) {
-        logger.error(`[resumeClient] Non-fatal cleanup error for ${params.id}:`, cleanupError)
-        // Continue anyway — regeneration may still work if the constraint issue was elsewhere
-      }
-
-      // Reactivate all schedules and regenerate jobs
-      const allScheduleIds: string[] = []
-
-      for (const location of client.locations) {
-        await prisma.schedule.updateMany({
-          where: { locationId: location.id },
-          data: { isActive: true },
-        })
-
-        // Get ALL schedules for this location (not just updated ones)
-        const schedules = await prisma.schedule.findMany({
-          where: { locationId: location.id, isActive: true },
-          select: { id: true },
-        })
-        allScheduleIds.push(...schedules.map(s => s.id))
-      }
-
-      for (const scheduleId of allScheduleIds) {
-        try {
-          await regenerateJobsForSchedule(scheduleId)
-        } catch (regenError) {
-          const errorMsg = regenError instanceof Error ? regenError.message : String(regenError)
-          regenerationErrors.push({scheduleId, error: errorMsg})
-          logger.error(`[resumeClient] Failed to regenerate schedule ${scheduleId}:`, regenError)
-        }
-      }
-
-      if (regenerationErrors.length > 0 && regenerationErrors.length === allScheduleIds.length) {
-        // CRITICAL: If ALL schedules failed, revert the client back to paused state
-        // to avoid leaving the client in an inconsistent state
-        await prisma.client.update({
-          where: { id: params.id },
-          data: { isActive: false },
-        })
-        
-        // Also deactivate the schedules we just activated
-        for (const location of client.locations) {
-          await prisma.schedule.updateMany({
-            where: { locationId: location.id },
-            data: { isActive: false },
-          })
-        }
-
-        logger.error(`[resumeClient] Failed to resume client ${params.id}: all schedule regenerations failed. Client reverted to paused state.`)
-        return NextResponse.json(
-          {
-            error: 'Failed to resume client. Schedule regeneration failed. Client remains paused. Please try again.',
-            details: {
-              failedSchedules: regenerationErrors,
-              totalSchedules: allScheduleIds.length,
-            }
-          },
-          { status: 500 }
-        )
-      }
-
-      logger.info(`[resumeClient] Resumed client ${params.id}: reactivated ${allScheduleIds.length} schedules (${regenerationErrors.length} errors)`)
-    }
+    if (stopSummary) logger.info(`[stopClient] ${params.id}: ${stopSummary.paused} services paused, ${stopSummary.oneOffsRemoved} one-off visits removed`)
+    if (restartSummary) logger.info(`[restartClient] ${params.id}: ${restartSummary.restarted} services restarted`)
 
     revalidateClientPages(client.id)
 
-    // Return pause/resume summary if applicable
-    if (isPausing || isResuming) {
+    // Return the stop or restart summary if applicable
+    if (isStopping || isRestarting) {
       const refreshedClient = await getClientWithDetails(params.id)
       return NextResponse.json({
         ...(refreshedClient || client),
         _pauseResumeApplied: true,
-        _scheduleRegenerationErrors: regenerationErrors,
+        _scheduleRegenerationErrors: [],
+        _stop: stopSummary,
+        _restart: restartSummary,
       })
     }
 

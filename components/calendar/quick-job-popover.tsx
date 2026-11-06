@@ -8,7 +8,8 @@ import { ArrowLeft, Loader2, Plus, Repeat2, X } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { hasFinalInvoice } from "@/lib/invoice-status"
-import { calculateDayPauseCredit, calculateVisitPauseCredit } from "@/lib/pause-credit"
+import { calculateVisitPauseCredit } from "@/lib/pause-credit"
+import { PauseTermsFields, initialPauseTerms, pauseTermsBody, pauseTermsProblem, type PauseTerms } from "@/components/clients/pause-terms-fields"
 import { showApiError, showError, showSuccess, showUndoToast } from "@/lib/toast"
 import { refreshCalendarData } from "./calendar-client"
 import type { AddOnService, JobWithFullRelations, Subcontractor } from "@/types"
@@ -260,9 +261,7 @@ export function QuickJobPopover({ job, open, onOpenChange, onChangeSchedule, sub
   const [pauseFrom, setPauseFrom] = useState("")
   const [pauseTo, setPauseTo] = useState("")
   const [pauseName, setPauseName] = useState("")
-  const [pauseBilling, setPauseBilling] = useState<"reduce" | "full">("reduce")
-  const [pauseCreditMode, setPauseCreditMode] = useState<"visits" | "days" | "custom">("visits")
-  const [pauseCustomCredit, setPauseCustomCredit] = useState("")
+  const [pauseTerms, setPauseTerms] = useState<PauseTerms>(initialPauseTerms(false))
   const [pauseCalMonth, setPauseCalMonth] = useState<Date>(() => new Date())
   const addServicePanelRef = useRef<HTMLDivElement | null>(null)
 
@@ -684,7 +683,6 @@ export function QuickJobPopover({ job, open, onOpenChange, onChangeSchedule, sub
   const stopFutureCleans = async () => {
     if (!job.scheduleId) return
     setBusyAction("cancel-future")
-    const originalEndDate = dateOnly(job.schedule?.endDate) || null
     try {
       const today = format(new Date(), "yyyy-MM-dd")
       const jobDate = format(new Date(job.date), "yyyy-MM-dd")
@@ -702,11 +700,8 @@ export function QuickJobPopover({ job, open, onOpenChange, onChangeSchedule, sub
       onOpenChange(false)
       refreshCalendarData()
       showUndoToast("Future cleans cancelled", async () => {
-        const undoResponse = await fetch(`/api/schedules/${job.scheduleId}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ endDate: originalEndDate }),
-        })
+        // Undo puts the service back as it was, and it can be paused again (lib/pause.ts).
+        const undoResponse = await fetch(`/api/schedules/${job.scheduleId}/pause`, { method: "DELETE" })
         if (!undoResponse.ok) {
           await showApiError(undoResponse, "Failed to restore schedule")
           return
@@ -746,35 +741,29 @@ export function QuickJobPopover({ job, open, onOpenChange, onChangeSchedule, sub
       showError("Choose the first and last day of the pause")
       return
     }
+    const termsProblem = pauseTermsProblem(pauseTerms, isFlatRatePause, isFlatCleanerPause)
+    if (termsProblem) {
+      showError(termsProblem)
+      return
+    }
     setBusyAction("pause")
-    const originalEndDate = dateOnly(job.schedule?.endDate) || null
     try {
       const response = await fetch(`/api/schedules/${job.scheduleId}/pause`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pauseFrom, pauseTo, indefinite: false, carryForwardRecurringAddOns: true, breakName: pauseName.trim() || undefined, billing: pauseBilling, creditMode: pauseBilling === "reduce" ? pauseCreditMode : undefined, creditAmount: pauseBilling === "reduce" && pauseCreditMode === "custom" ? Number(pauseCustomCredit) || 0 : undefined }),
+        body: JSON.stringify({ pauseFrom, pauseTo, indefinite: false, carryForwardRecurringAddOns: true, breakName: pauseName.trim() || undefined, ...pauseTermsBody(pauseTerms, isFlatRatePause, isFlatCleanerPause) }),
       })
       if (!response.ok) {
         await showApiError(response, "Failed to pause schedule")
         return
       }
-      const result = await response.json() as { resumeScheduleId?: string | null }
       setPauseOpen(false)
       onOpenChange(false)
       refreshCalendarData()
       showUndoToast("Schedule paused", async () => {
-        if (result.resumeScheduleId) {
-          const deleteResponse = await fetch(`/api/schedules/${result.resumeScheduleId}`, { method: "DELETE" })
-          if (!deleteResponse.ok) {
-            await showApiError(deleteResponse, "Failed to remove resumed schedule")
-            return
-          }
-        }
-        const restoreResponse = await fetch(`/api/schedules/${job.scheduleId}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ endDate: originalEndDate }),
-        })
+        // One undo: the restart goes, its skips and changes come back, and
+        // the service can be paused again (lib/pause.ts).
+        const restoreResponse = await fetch(`/api/schedules/${job.scheduleId}/pause`, { method: "DELETE" })
         if (!restoreResponse.ok) {
           await showApiError(restoreResponse, "Failed to restore schedule")
           return
@@ -804,69 +793,38 @@ export function QuickJobPopover({ job, open, onOpenChange, onChangeSchedule, sub
     minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
     maximumFractionDigits: 2,
   })
+  const isFlatCleanerPause = job.schedule?.subcontractorPayType === "FLAT_RATE"
   const pausePreviewRows = (() => {
     if (!pauseFrom || !pauseTo) return []
 
     const rows: Array<{ label: string; value: string }> = []
-    if (pauseBilling === "full") {
-      rows.push({
-        label: `${pausePreview.count} clean${pausePreview.count === 1 ? "" : "s"} skipped`,
-        value: "bills as usual",
-      })
-    } else if (!isFlatRatePause) {
-      const monthCounts = new Map<string, number>()
-      Array.from(pausePreview.cleanDays).sort().forEach(dateString => {
-        const month = format(new Date(`${dateString}T12:00:00`), "MMMM")
-        monthCounts.set(month, (monthCounts.get(month) || 0) + 1)
-      })
-      monthCounts.forEach((count, month) => {
-        rows.push({
-          label: month,
-          value: `-$${formatCredit(pausePerClean * count)} · ${count} clean${count === 1 ? "" : "s"}`,
-        })
-      })
-    } else if (pauseCreditMode === "custom") {
-      const customCredit = Number(pauseCustomCredit) || 0
+    // What each month of the break credits, as the invoice will (lib/pause.ts).
+    const monthCredits: Array<{ month: string; credit: number; skipped: number }> = []
+    const pauseStart = new Date(`${pauseFrom}T12:00:00`)
+    const pauseEnd = new Date(`${pauseTo}T12:00:00`)
+    for (let month = startOfMonth(pauseStart); month <= startOfMonth(pauseEnd); month = addMonths(month, 1)) {
+      const monthStartString = format(startOfMonth(month), "yyyy-MM-dd")
+      const monthEndString = format(endOfMonth(month), "yyyy-MM-dd")
+      const skipped = Array.from(pausePreview.cleanDays).filter(d => d >= monthStartString && d <= monthEndString).length
+      const expected = pauseCleanEstimate(job.schedule, monthStartString, monthEndString).count
+      monthCredits.push({ month: format(month, "MMMM"), credit: calculateVisitPauseCredit(pauseMonthlyRate, skipped, expected), skipped })
+    }
+    const cleans = (n: number) => `${n} clean${n === 1 ? "" : "s"}`
+
+    if (!isFlatRatePause) {
+      for (const m of monthCredits) {
+        if (m.skipped > 0) rows.push({ label: m.month, value: `-$${formatCredit(pausePerClean * m.skipped)}, ${cleans(m.skipped)}` })
+      }
+    } else if (pauseTerms.credit === "none") {
+      rows.push({ label: `${cleans(pausePreview.count)} skipped`, value: "bills as usual" })
+    } else if (pauseTerms.credit === "custom") {
       rows.push({
         label: "One-time credit",
-        value: `-$${formatCredit(customCredit)} on ${format(new Date(`${pauseFrom}T12:00:00`), "MMMM")}'s invoice`,
+        value: `-$${formatCredit(Number(pauseTerms.creditAmount) || 0)} on ${format(pauseStart, "MMMM")}'s invoice`,
       })
     } else {
-      const pauseStart = new Date(`${pauseFrom}T12:00:00`)
-      const pauseEnd = new Date(`${pauseTo}T12:00:00`)
-      for (
-        let month = startOfMonth(pauseStart);
-        month <= startOfMonth(pauseEnd);
-        month = addMonths(month, 1)
-      ) {
-        const monthStart = startOfMonth(month)
-        const monthEnd = endOfMonth(month)
-        const overlapStart = pauseStart > monthStart ? pauseStart : monthStart
-        const overlapEnd = pauseEnd < monthEnd ? pauseEnd : monthEnd
-        const monthLabel = format(month, "MMMM")
-        let credit = 0
-        let detail = ""
-
-        if (pauseCreditMode === "days") {
-          const pausedDays = Math.floor((overlapEnd.getTime() - overlapStart.getTime()) / 86_400_000) + 1
-          credit = calculateDayPauseCredit(pauseMonthlyRate, pausedDays, monthEnd.getDate())
-          detail = `${pausedDays} day${pausedDays === 1 ? "" : "s"}`
-        } else {
-          const monthStartString = format(monthStart, "yyyy-MM-dd")
-          const monthEndString = format(monthEnd, "yyyy-MM-dd")
-          const expectedVisits = pauseCleanEstimate(job.schedule, monthStartString, monthEndString).count
-          const skippedVisits = Array.from(pausePreview.cleanDays).filter(
-            dateString => dateString >= monthStartString && dateString <= monthEndString,
-          ).length
-          credit = calculateVisitPauseCredit(pauseMonthlyRate, skippedVisits, expectedVisits)
-          detail = `${skippedVisits} clean${skippedVisits === 1 ? "" : "s"}`
-        }
-
-        if (credit <= 0) continue
-        rows.push({
-          label: monthLabel,
-          value: `-$${formatCredit(credit)} · ${detail}`,
-        })
+      for (const m of monthCredits) {
+        if (m.credit > 0) rows.push({ label: m.month, value: `-$${formatCredit(m.credit)}, ${cleans(m.skipped)}` })
       }
     }
 
@@ -874,7 +832,14 @@ export function QuickJobPopover({ job, open, onOpenChange, onChangeSchedule, sub
       label: "Resumes",
       value: format(addDays(new Date(`${pauseTo}T12:00:00`), 1), "MMM d"),
     })
-    rows.push({ label: "Cleaner pay", value: "pauses automatically" })
+    rows.push({
+      label: "Cleaner pay",
+      value: !isFlatCleanerPause
+        ? "not paid for skipped cleans"
+        : pauseTerms.cleaner === "custom"
+          ? `-$${formatCredit(Number(pauseTerms.cleanerAmount) || 0)} off the month`
+          : isFlatRatePause && pauseTerms.credit === "none" ? "paid as usual" : "reduced the same way",
+    })
     return rows
   })()
 
@@ -1082,7 +1047,7 @@ export function QuickJobPopover({ job, open, onOpenChange, onChangeSchedule, sub
 
         <div className="flex shrink-0 items-center gap-3 border-t border-[#edf0f3] bg-white px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           {job.status === 'CANCELLED' ? <button type="button" onClick={restoreClean} disabled={busyAction === 'restore'} className="text-[12px] font-bold text-[#08744f]">Restore clean</button> : <button type="button" onClick={() => setCancelOpen(true)} disabled={locked} className="text-[12px] font-bold text-[#c11f1f] disabled:opacity-40">Cancel this job</button>}
-          {job.scheduleId && job.status !== 'CANCELLED' && <button type="button" onClick={() => { const base = new Date(job.date); const today = new Date(); const start = base >= today ? base : today; setPauseFrom(""); setPauseTo(""); setPauseName(""); setPauseBilling("reduce"); setPauseCreditMode("visits"); setPauseCustomCredit(""); setPauseCalMonth(startOfMonth(start)); setPauseOpen(true) }} disabled={locked} className="text-[12px] font-bold text-[#66758b] disabled:opacity-40">Pause schedule...</button>}
+          {job.scheduleId && job.status !== 'CANCELLED' && <button type="button" onClick={() => { const base = new Date(job.date); const today = new Date(); const start = base >= today ? base : today; setPauseFrom(""); setPauseTo(""); setPauseName(""); setPauseTerms(initialPauseTerms(false)); setPauseCalMonth(startOfMonth(start)); setPauseOpen(true) }} disabled={locked} className="text-[12px] font-bold text-[#66758b] disabled:opacity-40">Pause schedule...</button>}
           <button type="button" onClick={save} disabled={saving || locked} className="ml-auto flex min-w-[82px] items-center justify-center gap-1.5 rounded-lg bg-[#0B7A4E] px-4 py-2.5 text-[13px] font-extrabold text-white shadow-sm hover:bg-[#08633F] disabled:cursor-not-allowed disabled:bg-[#cbd5e1]">{saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}{saving ? "Saving" : "Save"}</button>
         </div>
       </DialogContent>
@@ -1148,30 +1113,7 @@ export function QuickJobPopover({ job, open, onOpenChange, onChangeSchedule, sub
           {/* Right: name + billing + preview */}
           <div className="flex flex-col gap-3">
             <input value={pauseName} onChange={e => setPauseName(e.target.value)} placeholder="Name (optional — e.g. Winter break)" className="w-full rounded-[9px] border border-[#d2d8e0] bg-[#f6f7f9] px-[11px] py-[9px] text-[13px] outline-none focus:border-[#0b8557]" />
-            <div>
-              <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.04em] text-[#7f8ea3]">Billing during the pause</p>
-              <div className="flex gap-2.5">
-                <button type="button" onClick={() => setPauseBilling("full")} className={`flex-1 rounded-[10px] border px-3 py-2.5 text-left ${pauseBilling === "full" ? "border-[#0b8557] bg-[#eaf5f0]" : "border-[#e2e8f0] bg-white"}`}><span className="block text-[12.5px] font-bold text-[#0f172a]">Bill full rate</span><span className="mt-0.5 block text-[10.5px] text-[#7f8ea3]">Invoice stays the same</span></button>
-                <button type="button" onClick={() => setPauseBilling("reduce")} className={`flex-1 rounded-[10px] border px-3 py-2.5 text-left ${pauseBilling === "reduce" ? "border-[#0b8557] bg-[#eaf5f0]" : "border-[#e2e8f0] bg-white"}`}><span className="block text-[12.5px] font-bold text-[#0f172a]">Reduce invoice</span><span className="mt-0.5 block text-[10.5px] text-[#7f8ea3]">Credit per skipped clean</span></button>
-              </div>
-              {pauseBilling === "reduce" && isFlatRatePause && (
-                <div className="mt-2 space-y-2">
-                  <div className="flex gap-1.5">
-                    {([["visits", "By visits"], ["days", "By days"], ["custom", "Custom amount"]] as const).map(([v, label]) => (
-                      <button key={v} type="button" onClick={() => setPauseCreditMode(v)} className={`flex-1 rounded-md border px-1 py-1.5 text-[11px] font-bold ${pauseCreditMode === v ? "border-[#0b8557] bg-[#dff0e9] text-[#075f40]" : "border-[#e2e8f0] bg-white text-[#66758b]"}`}>{label}</button>
-                    ))}
-                  </div>
-                  {pauseCreditMode === "custom" && (
-                    <div className="flex items-center gap-1.5"><span className="text-[13px] text-[#7f8ea3]">$</span><input type="number" min="0" value={pauseCustomCredit} onChange={e => setPauseCustomCredit(e.target.value)} placeholder="Credit amount" className="h-9 flex-1 rounded-lg border border-[#d2d8e0] bg-[#f6f7f9] px-3 text-[13px] outline-none focus:border-[#0b8557]" /></div>
-                  )}
-                </div>
-              )}
-              {pauseBilling === "reduce" && !isFlatRatePause && (
-                <div className="mt-2 rounded-[9px] border border-[#cdeee5] bg-[#f2fbf9] px-3 py-2.5 text-[11px] leading-relaxed text-[#0f766e]">
-                  Per-clean billing automatically removes skipped cleans from the invoice. No proration method is needed.
-                </div>
-              )}
-            </div>
+            <PauseTermsFields terms={pauseTerms} onChange={setPauseTerms} flatClient={isFlatRatePause} flatCleaner={isFlatCleanerPause} openEnded={false} />
             {pauseFrom && pauseTo && (
               <div className="flex flex-col gap-[5px] rounded-[10px] border border-[#cdeee5] bg-[#f2fbf9] px-[13px] py-[11px] text-[12.5px]">
                 {pausePreviewRows.map(row => (

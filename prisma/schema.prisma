@@ -405,12 +405,23 @@ model Schedule {
   // A pause ends this interval and, when finite, creates a resumed interval.
   // Billing metadata stays on the ended interval so invoice generation can
   // distinguish a normal credit from "bill as usual" without fake jobs.
-  pauseFrom         DateTime?
-  pauseTo           DateTime?
-  pauseName         String?
-  pauseBilling      String? // REDUCE or FULL
-  pauseCreditMode   String? // VISITS, DAYS, or CUSTOM
-  pauseCreditAmount Float?
+  pauseFrom          DateTime?
+  pauseTo            DateTime?
+  pauseName          String?
+  pauseBilling       String? // REDUCE or FULL
+  pauseCreditMode    String? // VISITS, DAYS, or CUSTOM
+  pauseCreditAmount  Float?
+  /// The end date this interval had before the pause (null = none), for undo.
+  endBeforePause     DateTime?
+  /// The interval this break's restart created, for undo.
+  pauseResumeId      String?
+  /// Visits inside the break that had one-off changes, restored by undo.
+  pauseRemovedVisits Json?
+  /// BREAK (dates set), PAUSE (open-ended) or CLIENT_STOP. Null on older pauses: BREAK with an end, else PAUSE.
+  pauseKind          String?
+  /// Flat-paid cleaner during a break: SAME (reduced as the client's credit) or CUSTOM.
+  pauseCleanerMode   String?
+  pauseCleanerAmount Float?
 
   // How this account invoices us: PER_ACCOUNT (one a month, the default) or
   // PER_CLEAN (residential / one-offs, one per visit). Null = PER_ACCOUNT.

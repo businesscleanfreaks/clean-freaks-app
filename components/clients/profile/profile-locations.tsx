@@ -20,6 +20,8 @@ import {
   type Access,
 } from "@/lib/client-profile"
 import { showApiError, showError, showSuccess } from "@/lib/toast"
+import { pauseNotes, type PauseNote } from "@/lib/pause-display"
+import { businessTodayKey } from "@/lib/business-time"
 import { AddButton, C, Field, LinkAction, Modal, SectionLabel } from "./ui"
 
 /**
@@ -92,6 +94,7 @@ export function LocationsCard({
           onEditSchedule={schedule => setScheduleEditor({ locationId: location.id, schedule })}
           onAddBreak={onAddBreak}
           onEditPhoto={() => onEditPhoto(location)}
+          onPauseChanged={() => state.onDataChange?.()}
         />
       ))}
 
@@ -136,6 +139,7 @@ function LocationSection({
   onEditSchedule,
   onAddBreak,
   onEditPhoto,
+  onPauseChanged,
 }: {
   location: ClientLocation
   today: Date
@@ -144,6 +148,7 @@ function LocationSection({
   onEditSchedule: (schedule: ClientSchedule | null) => void
   onAddBreak: (scheduleId: string) => void
   onEditPhoto: () => void
+  onPauseChanged: () => void
 }) {
   const photo = photoUrl("location", location.id, location.photo?.updatedAt)
   const running = runningSchedules(location, today)
@@ -157,10 +162,8 @@ function LocationSection({
       : `Next clean ${shortDay(next.date)}.`
     : "Add it before the first clean."
 
-  // A break covering today, from any interval at this location.
-  const onBreak = (location.schedules || []).find(s =>
-    s.pauseFrom && toDay(s.pauseFrom) <= today && (!s.pauseTo || toDay(s.pauseTo) >= new Date(today.getTime() - 12 * 3600e3)),
-  )
+  // Breaks and pauses still ahead or under way, from any interval here.
+  const notes = pauseNotes(location.schedules || [], businessTodayKey())
 
   const copy = async () => {
     try {
@@ -208,7 +211,8 @@ function LocationSection({
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px,1fr))" }}>
         <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-          {running.length === 0 ? (
+          {notes.length > 0 && <PauseStrip notes={notes} onChanged={onPauseChanged} />}
+          {running.length === 0 && notes.length > 0 ? null : running.length === 0 ? (
             <div className="cfp-tint" onClick={() => onEditSchedule(null)} style={{ padding: "14px 20px", boxShadow: `inset -1px 0 ${C.hair}, inset 0 -1px ${C.hair}`, flex: 1 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                 <SectionLabel>Schedule</SectionLabel>
@@ -226,7 +230,6 @@ function LocationSection({
                 key={s.id}
                 schedule={s}
                 today={today}
-                onBreakUntil={onBreak ? (onBreak.pauseTo ? shortDay(onBreak.pauseTo) : "further notice") : null}
                 onEdit={() => onEditSchedule(s)}
                 onAddBreak={() => onAddBreak(s.id)}
               />
@@ -269,16 +272,95 @@ function ArrivalTag({ tag, bg, fg }: { tag: string; bg: string; fg: string }) {
   )
 }
 
+/** Each break or pause at the location, with Undo and, for an open-ended pause, Set restart. */
+function PauseStrip({ notes, onChanged }: { notes: PauseNote[]; onChanged: () => void }) {
+  const [busy, setBusy] = useState<string | null>(null)
+  const [restartFor, setRestartFor] = useState<string | null>(null)
+  const [restartDay, setRestartDay] = useState("")
+  const today = businessTodayKey()
+
+  const undo = async (scheduleId: string) => {
+    setBusy(scheduleId)
+    try {
+      const res = await fetch(`/api/schedules/${scheduleId}/pause`, { method: "DELETE" })
+      if (!res.ok) { await showApiError(res, "Couldn't undo the pause"); return }
+      showSuccess("Pause undone: the service is back as it was")
+      onChanged()
+    } catch {
+      showError("Couldn't undo the pause. Please try again.")
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const restart = async () => {
+    if (!restartFor || !restartDay) { showError("Pick the restart date."); return }
+    setBusy(restartFor)
+    try {
+      const res = await fetch(`/api/schedules/${restartFor}/pause/restart`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ restartDate: restartDay }),
+      })
+      if (!res.ok) { await showApiError(res, "Couldn't set the restart"); return }
+      showSuccess(`Restarts ${shortDay(`${restartDay}T12:00:00.000Z`)}`)
+      setRestartFor(null)
+      onChanged()
+    } catch {
+      showError("Couldn't set the restart. Please try again.")
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div style={{ padding: "10px 20px", background: C.amberBg, boxShadow: `inset -1px 0 ${C.hair}, inset 0 -1px ${C.hair}`, display: "flex", flexDirection: "column", gap: 6 }}>
+      {notes.map(n => (
+        <div key={n.scheduleId} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <span style={{ fontSize: 12.5, fontWeight: 700, color: C.amber }}>{n.text}</span>
+          <span style={{ display: "flex", gap: 12, flex: "none" }}>
+            {n.canRestart && (
+              <LinkAction onClick={() => { setRestartDay(today); setRestartFor(n.scheduleId) }}>Set Restart</LinkAction>
+            )}
+            {n.canUndo && (
+              <LinkAction onClick={() => undo(n.scheduleId)}>{busy === n.scheduleId ? "Undoing…" : "Undo"}</LinkAction>
+            )}
+          </span>
+        </div>
+      ))}
+      {restartFor && (
+        <Modal
+          title="Set the restart"
+          onClose={() => setRestartFor(null)}
+          footer={
+            <>
+              <button className="cfp-btn ghost" onClick={() => setRestartFor(null)}>Cancel</button>
+              <button className="cfp-btn primary" disabled={!restartDay || busy === restartFor} onClick={restart}>
+                {busy === restartFor ? "Saving…" : "Set restart"}
+              </button>
+            </>
+          }
+        >
+          <p style={{ fontSize: 13, lineHeight: 1.5, color: C.sub, margin: "0 0 14px" }}>
+            Visits come back from this date only, on the usual weeks, with their skips.
+          </p>
+          <Field label="Restart on">
+            <input type="date" className="cfp-input" min={today} value={restartDay} onChange={e => setRestartDay(e.target.value)} />
+          </Field>
+        </Modal>
+      )}
+    </div>
+  )
+}
+
 function ScheduleCell({
   schedule,
   today,
-  onBreakUntil,
   onEdit,
   onAddBreak,
 }: {
   schedule: ClientSchedule
   today: Date
-  onBreakUntil: string | null
   onEdit: () => void
   onAddBreak: () => void
 }) {
@@ -306,9 +388,6 @@ function ScheduleCell({
         <ArrivalTag tag={arrival.tag} bg={arrival.bg} fg={arrival.fg} />
         <span>{arrival.line}</span>
       </div>
-      {onBreakUntil && (
-        <div style={{ marginTop: 6, fontSize: 12, fontWeight: 700, color: C.amber }}>On a break until {onBreakUntil}</div>
-      )}
       <div style={{ display: "grid", gridTemplateColumns: "auto auto", gap: "3px 16px", marginTop: 12, paddingTop: 10, borderTop: "1px solid #f1ece2", fontSize: 12.5, justifyContent: "start", alignItems: "baseline" }}>
         <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.03em", textTransform: "uppercase", color: C.muted }}>Client</span>
         <span style={{ fontWeight: 800, fontSize: 13.5, fontVariantNumeric: "tabular-nums" }}>{rateText(schedule.defaultClientRate, schedule.clientPayType)}</span>

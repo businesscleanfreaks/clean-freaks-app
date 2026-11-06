@@ -303,11 +303,14 @@ describe('schedule edit route agreement (real DB)', () => {
     const resumed = await prisma.schedule.findUniqueOrThrow({ where: { id: body.resumeScheduleId } })
     expect(iso(paused.endDate!)).toBe(iso(addUtcDays(start, 6)))
     expect(iso(resumed.startDate)).toBe(iso(addUtcDays(start, 15)))
+    // A per-clean client has no visits billed in the break, so there is
+    // nothing to credit: no credit is stored (week 2, lib/pause.ts).
     expect(paused).toMatchObject({
       pauseName: 'Summer break',
       pauseBilling: 'REDUCE',
-      pauseCreditMode: 'CUSTOM',
-      pauseCreditAmount: 75,
+      pauseCreditMode: null,
+      pauseCreditAmount: null,
+      pauseKind: 'BREAK',
     })
     expect(iso(paused.pauseFrom!)).toBe(iso(pauseFrom))
     expect(iso(paused.pauseTo!)).toBe(iso(pauseTo))
@@ -357,7 +360,7 @@ describe('schedule edit route agreement (real DB)', () => {
 
     expect(response.status).toBe(400)
     expect(await response.json()).toMatchObject({
-      error: 'Enter a custom credit amount greater than zero.',
+      error: 'Enter a credit amount greater than zero.',
     })
   })
 })
