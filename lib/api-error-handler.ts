@@ -4,6 +4,7 @@
  */
 
 import { NextResponse } from 'next/server'
+import { isConnectionError, isPrismaError } from './db-errors'
 
 export interface ApiErrorResponse {
   error: string
@@ -46,6 +47,16 @@ export function handleApiError(error: unknown, defaultMessage: string = 'An erro
     }
   } else {
     console.error('API Error:', error)
+  }
+
+  // The database didn't answer (Prisma connection codes only): a real
+  // "try again" case. Checked first so its wording can't match the others.
+  if (isConnectionError(error)) {
+    return createErrorResponse(
+      'The database did not answer in time. Please try again in a moment.',
+      503,
+      'DATABASE_ERROR'
+    )
   }
 
   // Handle specific error types
@@ -95,13 +106,11 @@ export function handleApiError(error: unknown, defaultMessage: string = 'An erro
       )
     }
 
-    // Database connection errors
-    if (error.message.includes('database') || error.message.includes('connection')) {
-      return createErrorResponse(
-        'Database connection error. Please try again in a moment.',
-        503,
-        'DATABASE_ERROR'
-      )
+    // Any other Prisma error is a bug, not a slow database: say what failed,
+    // without Prisma's raw text (it names tables and columns). The full
+    // message is in the server log above.
+    if (isPrismaError(error)) {
+      return createErrorResponse(defaultMessage, 500, 'INTERNAL_ERROR')
     }
 
     // Return error message if available

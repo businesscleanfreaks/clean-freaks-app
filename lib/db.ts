@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client'
+import { retryIfNeverSent } from './db-errors'
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined
@@ -11,7 +12,7 @@ function getPrismaClient(): PrismaClient {
 
   // Configure connection pool for serverless environment
   // This helps prevent "max clients reached" errors
-  const client = new PrismaClient({
+  const base = new PrismaClient({
     log: process.env.NODE_ENV === 'development' ? ['error', 'warn'] : ['error'],
     datasources: {
       db: {
@@ -19,6 +20,18 @@ function getPrismaClient(): PrismaClient {
       },
     },
   })
+
+  // A query that never reached the database (no free connection in time,
+  // server not reachable) is run once more after a short wait, instead of
+  // the page showing an error (lib/db-errors.ts). Queries that did reach it
+  // are never repeated, so nothing is saved twice.
+  const client = base.$extends({
+    query: {
+      $allOperations({ args, query }) {
+        return retryIfNeverSent(() => query(args))
+      },
+    },
+  }) as unknown as PrismaClient
 
   // In production, also cache the client to reuse connections
   globalForPrisma.prisma = client
