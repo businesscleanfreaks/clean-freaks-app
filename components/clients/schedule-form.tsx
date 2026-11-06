@@ -17,7 +17,8 @@ import { TimePicker } from "@/components/ui/time-picker"
 import { SimpleTooltip } from "@/components/ui/simple-tooltip"
 import { InlineHelp } from "@/components/ui/inline-help"
 import { logger } from "@/lib/logger"
-import { showError, showSuccess, showApiError } from "@/lib/toast"
+import { showError, showSuccess, showApiError, showWarning } from "@/lib/toast"
+import { keptAfterEndNote } from "@/lib/schedule-end-note"
 import { createScheduleSchema, updateScheduleSchema } from "@/lib/validations"
 import { dateInputValue as formatDateForInput } from "@/lib/date-only"
 import { businessTodayKey } from "@/lib/business-time"
@@ -609,6 +610,8 @@ function ScheduleFormInner({
       } else {
         showSuccess(`Schedule ${schedule ? 'updated' : 'created'} successfully`)
       }
+      const kept = keptAfterEndNote(result.afterEnd)
+      if (kept) showWarning(kept)
 
       onSuccess()
     } catch (error) {

@@ -1,7 +1,8 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { showSuccess, showError, showApiError } from "@/lib/toast"
+import { showSuccess, showError, showApiError, showWarning } from "@/lib/toast"
+import { keptAfterEndNote } from "@/lib/schedule-end-note"
 import type { ClientWithDetails } from "@/lib/types"
 
 type LooseSchedule = {
@@ -114,6 +115,8 @@ export function TrialStatusPanel({
       })
       if (!res.ok) { await showApiError(res, `Failed to ${kind} trial`); return }
       showSuccess(ok)
+      const kept = keptAfterEndNote((await res.json().catch(() => null))?.afterEnd)
+      if (kept) showWarning(kept)
       setExtendOpen(false)
       setConfirmEnd(false)
       onDone()

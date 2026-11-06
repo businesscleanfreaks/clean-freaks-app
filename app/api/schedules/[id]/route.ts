@@ -6,6 +6,7 @@ import { updateScheduleSchema } from '@/lib/validations'
 import { logger } from '@/lib/logger'
 import { triggerSystemRefresh } from '@/lib/cascading-updates'
 import { regenerateJobsForSchedule } from '@/lib/regenerate-schedule-jobs'
+import { clearVisitsAfterEnd } from '@/lib/schedule-end'
 import { parseDateOnlyForStorage } from '@/lib/date-only'
 import { requireAuth } from '@/lib/auth'
 import { handleApiError } from '@/lib/api-error-handler'
@@ -204,13 +205,20 @@ export async function PUT(
       rebuildDraftInvoicedJobs: true,
     })
 
+    // The rebuild only reaches today forward, so an end date in the past also
+    // clears the visits between it and today (lib/schedule-end.ts). Paid,
+    // invoiced or hand-moved ones stay and are reported back.
+    const afterEnd = hasUpdatedEndDate && schedule.endDate
+      ? await clearVisitsAfterEnd(prisma, schedule.id, schedule.endDate)
+      : null
+
     // Revalidate all schedule-related pages
     revalidateSchedulePages(schedule.location.client.id)
 
     // Trigger system refresh since job regeneration affects many entities
     await triggerSystemRefresh()
 
-    return NextResponse.json({ ...schedule, regenerationSummary: summary })
+    return NextResponse.json({ ...schedule, regenerationSummary: summary, afterEnd })
   } catch (error) {
     logger.error('Error updating schedule:', error)
     return handleApiError(error, 'Failed to update schedule')

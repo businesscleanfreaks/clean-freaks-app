@@ -4,6 +4,7 @@ import { logger } from '@/lib/logger'
 import { businessNow } from '@/lib/business-time'
 import { authorizeCron } from '@/lib/cron-auth'
 import { alertOperationalIssue } from '@/lib/error-alerting'
+import { completesTonight } from '@/lib/auto-complete'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,16 +19,23 @@ export async function POST(request: Request) {
     const today = businessNow()
     today.setHours(0, 0, 0, 0)
 
-    const result = await prisma.job.updateMany({
-      where: {
-        date: {
-          lt: today,
-        },
-        status: 'SCHEDULED',
-        // Not a stopped schedule's cleans: those are not work that happened
-        // (audit #12). One-offs have no schedule and still complete.
-        OR: [{ scheduleId: null }, { schedule: { isActive: true } }],
+    // Only visits the schedule still covers (lib/auto-complete.ts): not after
+    // its end date, not inside its pause, not for a client who has stopped.
+    // Not a stopped schedule's cleans either (audit #12). One-offs complete.
+    const past = await prisma.job.findMany({
+      where: { date: { lt: today }, status: 'SCHEDULED' },
+      select: {
+        id: true,
+        date: true,
+        location: { select: { client: { select: { isActive: true } } } },
+        schedule: { select: { isActive: true, endDate: true, pauseFrom: true, pauseTo: true } },
       },
+    })
+    const ids = past
+      .filter(v => completesTonight({ date: v.date, clientActive: v.location.client.isActive, schedule: v.schedule }))
+      .map(v => v.id)
+    const result = await prisma.job.updateMany({
+      where: { id: { in: ids }, status: 'SCHEDULED' },
       data: {
         status: 'COMPLETED',
       },
