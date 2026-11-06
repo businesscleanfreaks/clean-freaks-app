@@ -8,6 +8,7 @@ import { THRESHOLD_1099 } from '@/lib/payouts-1099'
 import { accountOwedOverMonths } from '@/lib/cleaner-payables'
 import { rangeBounds, type RangeKind } from '@/lib/profile-range'
 import { cleanerFileUrl } from '@/lib/cleaner-files'
+import { pauseMoneyFor, pauseMonth } from '@/lib/pause-money-db'
 
 export const dynamic = 'force-dynamic'
 
@@ -121,6 +122,12 @@ export async function GET(
       byAccount.set(j.location.id, [...(byAccount.get(j.location.id) ?? []), j])
     }
 
+    // Breaks and pauses reduce a flat-paid cleaner's month as chosen (lib/pause-money.ts).
+    const pauseMoney = await pauseMoneyFor(
+      [...new Set(jobs.map(j => monthKey(j.date)))].map(pauseMonth),
+      { locationIds: [...byAccount.keys()] },
+    )
+
     const accounts = Array.from(byAccount.entries()).map(([locationId, list]) => {
       const first = list[0]
       const done = list.filter(j => j.status === 'COMPLETED')
@@ -166,6 +173,8 @@ export async function GET(
             ),
           })),
           flat ? 'FLAT_RATE' : 'PER_CLEAN',
+          undefined,
+          month => pauseMoney.byLocation.get(`${locationId}:${month}`),
         ),
         visits: list.map(j => ({
           id: j.id,

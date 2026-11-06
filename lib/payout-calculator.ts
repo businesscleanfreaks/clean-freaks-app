@@ -1,6 +1,7 @@
 import { format } from "date-fns"
 import { cleanerOwedForCancellation } from "./cancellation-fee"
 import { flatMonthPay } from "./payment-obligations"
+import { reducedFlatMonth } from "./pause-credit"
 
 /** Add-on shape this ledger reads (a subset of AddOnService). */
 export interface PayLedgerAddOn {
@@ -55,6 +56,11 @@ export interface PayLedgerOptions {
    * (audit #7). It used to come back in full the moment a later clean passed.
    */
   settledMonths?: ReadonlySet<string>
+  /**
+   * A flat month's pause reduction, as "<pay group>:<yyyy-MM>" → amount off
+   * the cleaner's month (lib/pause-money.ts).
+   */
+  pauseReductions?: ReadonlyMap<string, number>
 }
 
 /** The ledger's key for a clean: its pay group and month, or the clean itself. */
@@ -157,8 +163,11 @@ export function buildSubcontractorPayLedger(jobs: PayLedgerJob[], options: PayLe
       // same number the payment records (lib/payment-obligations.ts). This
       // used to prefer the schedule's CURRENT rate, so after a rate change
       // Payables showed one amount and the payment recorded another (audit #8).
-      const monthlyRate = flatMonthPay(groupJobs)
       const monthKey = format(new Date(firstJob.date), 'yyyy-MM')
+      const monthlyRate = reducedFlatMonth(
+        flatMonthPay(groupJobs),
+        options.pauseReductions?.get(`${firstJob.payGroupId ?? firstJob.scheduleId}:${monthKey}`),
+      )
       const settled = options.settledMonths?.has(`${firstJob.payGroupId ?? firstJob.scheduleId}:${monthKey}`) ?? false
 
       // For flat rate: owed = monthlyRate if ANY jobs are unpaid, else 0

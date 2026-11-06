@@ -19,6 +19,7 @@ import {
   type ConsumableKind,
   type ConsumableRecord,
 } from '@/lib/consumables'
+import { pauseMoneyFor, pauseMonth } from '@/lib/pause-money-db'
 
 export const dynamic = 'force-dynamic'
 
@@ -247,6 +248,9 @@ export async function GET(request: Request) {
 
     type JobRow = (typeof jobs)[number]
 
+    // Breaks and pauses reduce a flat-paid cleaner's month as chosen (lib/pause-money.ts).
+    const pauseMoney = await pauseMoneyFor([pauseMonth(period)], { locationIds: [...new Set(jobs.map(j => j.locationId))] })
+
     const rows = cleaners
       .map(c => {
         const mine = jobs.filter(j => j.subcontractorId === c.id)
@@ -323,6 +327,8 @@ export async function GET(request: Request) {
               ),
             })),
             payType,
+            undefined,
+            pauseMoney.byLocation.get(`${locationId}:${period}`),
           )
 
           return {

@@ -34,6 +34,8 @@ export interface FlatInterval {
   cadenceAnchor?: Date | null
   pauseFrom?: Date | null
   pauseTo: Date | null
+  /** BREAK, PAUSE or CLIENT_STOP (lib/pause.ts); null on older pauses. */
+  pauseKind?: string | null
   frequency: string
   daysOfWeek: string | null
   monthlyPattern: string | null
@@ -100,8 +102,18 @@ export function flatBillingGroups(schedules: FlatInterval[]): Map<string, string
 const servesPeriod = (s: FlatInterval, from: Date, to: Date) =>
   s.startDate <= to && (!s.endDate || s.endDate >= from)
 
-const pausedInPeriod = (s: FlatInterval, from: Date, to: Date) =>
-  !!s.pauseFrom && s.pauseFrom <= to && (!s.pauseTo || s.pauseTo >= from)
+/**
+ * A break overlaps the period. Only a break: a month inside an open-ended
+ * pause or a client stop has no service and is not billed, even once a
+ * restart is set (Josh: nothing billed after the start date). It used to
+ * count any pause, so a flat client paused with no end was billed every
+ * month after. Older pauses (no kind) are breaks when they have an end.
+ */
+const pausedInPeriod = (s: FlatInterval, from: Date, to: Date) => {
+  if (!s.pauseFrom || s.pauseFrom > to || (s.pauseTo && s.pauseTo < from)) return false
+  const kind = s.pauseKind ?? (s.pauseTo ? 'BREAK' : 'PAUSE')
+  return kind === 'BREAK'
+}
 
 /** The service has anything to bill in the period: work, or a pause to account for. */
 export function groupOverlapsPeriod(group: FlatInterval[], from: Date, to: Date): boolean {

@@ -12,6 +12,7 @@ import { ensureOperationalDataForDateRange } from "@/lib/operational-reconciliat
 import { flatPayGroups, settledFlatMonths } from '@/lib/pay-groups'
 import { cleanerOwedForCancellation } from '@/lib/cancellation-fee'
 import { isOpenInvoiceStatus } from '@/lib/invoice-status'
+import { pauseMoneyFor, pauseMonth } from '@/lib/pause-money-db'
 
 export const dynamic = 'force-dynamic'
 
@@ -175,6 +176,12 @@ export async function GET(request: Request) {
       payGroupId: (j.scheduleId && payGroupOf.get(j.scheduleId)) || null,
     }))
     const settledMonths = await settledFlatMonths([...new Set(payGroupOf.values())])
+    // Breaks and pauses reduce a flat-paid cleaner's month as chosen (lib/pause-money.ts).
+    const pauseMoney = await pauseMoneyFor(
+      [...new Set(loadedUnpaidJobs.map((j) => format(j.date, 'yyyy-MM')))].map(pauseMonth),
+      { locationIds: [...new Set(loadedUnpaidJobs.map((j) => j.locationId))] },
+    )
+    const pauseReductions = pauseMoney.byPayGroup
 
     const jobsBySub = new Map<string, typeof unpaidJobs>()
     unpaidJobs.forEach((j) => {
@@ -203,8 +210,8 @@ export async function GET(request: Request) {
           isJobPayable(j as unknown as CadenceJobInfo, cadenceSub, scheduleFor(j.scheduleId))
 
         const payableJobs = allJobs.filter(payableOf)
-        const ledgerAll = buildSubcontractorPayLedger(allJobs, { settledMonths })
-        const ledgerSafe = buildSubcontractorPayLedger(payableJobs, { settledMonths })
+        const ledgerAll = buildSubcontractorPayLedger(allJobs, { settledMonths, pauseReductions })
+        const ledgerSafe = buildSubcontractorPayLedger(payableJobs, { settledMonths, pauseReductions })
         const safeByKey = new Map(ledgerSafe.groups.map((g) => [g.clientId, g.owedAmount]))
 
         const accounts: PayableAccount[] = ledgerAll.groups

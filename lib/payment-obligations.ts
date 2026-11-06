@@ -27,6 +27,7 @@
  */
 
 import { cleanerOwedForCancellation } from "./cancellation-fee"
+import { reducedFlatMonth } from "./pause-credit"
 
 /** A job as the payment route reads it. */
 export interface PayableJob {
@@ -152,7 +153,11 @@ const round = (n: number) => Math.round(n * 100) / 100
  * A flat-rate recurring schedule contributes its monthly rate ONCE per month,
  * plus any add-ons on the covered jobs. Everything else contributes per job.
  */
-export function buildObligations(jobs: readonly PayableJob[]): PaymentObligation[] {
+export function buildObligations(
+  jobs: readonly PayableJob[],
+  /** "<pay group>:<yyyy-MM>" → amount off a flat month for a pause (lib/pause-money.ts). */
+  pauseReductions?: ReadonlyMap<string, number>,
+): PaymentObligation[] {
   const byScheduleMonth = new Map<string, PayableJob[]>()
   const perJob: PayableJob[] = []
 
@@ -174,7 +179,10 @@ export function buildObligations(jobs: readonly PayableJob[]): PaymentObligation
     // The month once, however many cleans are selected · it rides on the first
     // clean that happened. Add-ons are extra work and are paid on top, per
     // clean; a cancelled clean in the month pays its fee.
-    const month = flatMonthPay(ordered)
+    const month = reducedFlatMonth(
+      flatMonthPay(ordered),
+      pauseReductions?.get(`${first.payGroupId ?? first.scheduleId}:${periodOf(first.date)}`),
+    )
     const carrier = ordered.find(job => job.status !== "CANCELLED")
     const lines = ordered.map(job => ({
       jobId: job.id,

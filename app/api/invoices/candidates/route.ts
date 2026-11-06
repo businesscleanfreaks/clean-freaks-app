@@ -200,6 +200,7 @@ export async function GET(request: Request) {
                   defaultClientRate: true,
                   pauseFrom: true,
                   pauseTo: true,
+                  pauseKind: true,
                   recurringAddOnServices: true,
                 },
               },

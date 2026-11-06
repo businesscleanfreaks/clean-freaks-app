@@ -14,6 +14,7 @@
 
 import { cleanerOwedForCancellation } from "./cancellation-fee"
 import { flatMonthPay } from "./payment-obligations"
+import { reducedFlatMonth } from "./pause-credit"
 
 /** How an account bills us for a month's work. */
 export type InvoiceUnit = "PER_ACCOUNT" | "PER_CLEAN"
@@ -231,6 +232,8 @@ export function accountOwed(
    * schedule's current rate is what made this page disagree with them.
    */
   monthlyRate?: number,
+  /** Off the flat month for a pause (lib/pause-money.ts). */
+  pauseReduction?: number,
 ): number {
   const unpaid = items.filter(i => !i.paid)
   const fees = unpaid
@@ -250,7 +253,10 @@ export function accountOwed(
     // they used to bring the whole month back (audit #7).
     const settled = happened.some(i => i.paid)
     const hasRealClean = !settled && unpaid.some(i => !i.cancelled && i.scheduleId)
-    const month = monthlyRate ?? flatMonthPay(happened.map(i => ({ subcontractorRate: i.rate, status: "COMPLETED" })))
+    const month = reducedFlatMonth(
+      monthlyRate ?? flatMonthPay(happened.map(i => ({ subcontractorRate: i.rate, status: "COMPLETED" }))),
+      pauseReduction,
+    )
     return (hasRealClean ? month : 0) + addOns + fees
   }
 
@@ -274,6 +280,8 @@ export function accountOwedOverMonths(
   items: OwedItem[],
   payType: "FLAT_RATE" | "PER_CLEAN",
   monthlyRate?: number,
+  /** A month's pause reduction, by "yyyy-MM" (lib/pause-money.ts). */
+  pauseReductionFor?: (month: string) => number | undefined,
 ): number {
   const byMonth = new Map<string, OwedItem[]>()
   for (const item of items) {
@@ -281,8 +289,8 @@ export function accountOwedOverMonths(
     byMonth.set(key, [...(byMonth.get(key) ?? []), item])
   }
   let total = 0
-  for (const group of byMonth.values()) {
-    total += accountOwed(group, payType, monthlyRate)
+  for (const [month, group] of byMonth) {
+    total += accountOwed(group, payType, monthlyRate, pauseReductionFor?.(month))
   }
   return total
 }

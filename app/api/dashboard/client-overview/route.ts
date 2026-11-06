@@ -11,7 +11,7 @@ import { getAverageScheduleOccurrencesPerMonth } from "@/lib/schedule-averages"
 import { getPrimaryScheduleForDisplay, getScheduleLifecycle, sortSchedulesForDisplay } from "@/lib/schedule-timing"
 import { ensureOperationalDataForDateRange } from "@/lib/operational-reconciliation"
 import { periodTotalsByClient, totalsFor, periodBasis } from '@/lib/dashboard-period'
-import { monthPeriod, monthVisits, toPeriodJobs } from '@/lib/month-figures'
+import { monthKeyOf, monthPeriod, monthVisits, pauseMoneyForPeriods, toPeriodJobs, withPauseMoney } from '@/lib/month-figures'
 
 export const dynamic = 'force-dynamic'
 
@@ -88,7 +88,12 @@ export async function GET(request: NextRequest) {
     // The month's figures, from the month's work. Grouped by the schedule each
     // job was actually on · taken from the job, so a schedule that has since
     // ended still counts the month it worked.
-    const periodTotalsByClient_result = periodTotalsByClient(toPeriodJobs(pastJobs))
+    // Breaks and pauses on flat-rate services, as the invoice counts them.
+    const periodTotalsByClient_result = withPauseMoney(
+      periodTotalsByClient(toPeriodJobs(pastJobs)),
+      monthKeyOf(period),
+      fromVisits ? await pauseMoneyForPeriods([period]) : { byClient: new Map(), byPayGroup: new Map(), byLocation: new Map() },
+    )
 
     // Calculate AVG and Period data for each client
     const clientData = clients.map(client => {

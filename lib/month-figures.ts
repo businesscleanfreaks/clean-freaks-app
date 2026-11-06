@@ -12,11 +12,12 @@
  * and add-ons count is lib/dashboard-period.ts (periodTotalsByClient).
  */
 
-import { endOfMonth, startOfMonth, startOfDay } from "date-fns"
+import { endOfMonth, format, startOfMonth, startOfDay } from "date-fns"
 import { prisma } from "./db"
 import { businessNow } from "./business-time"
 import { periodTotalsByClient, type PeriodJob, type PeriodTotals } from "./dashboard-period"
 import { flatBillingGroups } from "./flat-rate-groups"
+import { pauseMoneyFor, pauseMonth, type PauseMoney } from "./pause-money-db"
 
 export interface MonthPeriod {
   periodStart: Date
@@ -99,13 +100,48 @@ export function toPeriodJobs(visits: readonly MonthVisit[]): PeriodJob[] {
   }))
 }
 
+/** "yyyy-MM" of a month period. */
+export const monthKeyOf = (period: MonthPeriod) => format(period.periodStart, "yyyy-MM")
+
+/**
+ * The month's figures with breaks and pauses on flat-rate services counted
+ * as the invoice counts them (lib/pause-money.ts): the client's credit off the
+ * revenue, the cleaner's reduction off the cost, and a month a break covered
+ * whole (no visits) billed as chosen. Changes `totals` in place.
+ */
+export function withPauseMoney(
+  totals: Map<string, PeriodTotals>,
+  monthKey: string,
+  money: PauseMoney,
+): Map<string, PeriodTotals> {
+  const round = (n: number) => Math.round(n * 100) / 100
+  money.byClient.forEach((effect, key) => {
+    const [clientId, month] = key.split(":")
+    if (month !== monthKey) return
+    const current = totals.get(clientId)
+    const revenue = round((current?.revenue ?? 0) + effect.billedWithoutVisits - effect.clientCredit)
+    if (!current && revenue === 0) return
+    totals.set(clientId, {
+      revenue: Math.max(0, revenue),
+      cleanerCost: Math.max(0, round((current?.cleanerCost ?? 0) - effect.cleanerReduction)),
+      jobCount: current?.jobCount ?? 0,
+    })
+  })
+  return totals
+}
+
+/** The break and pause money for these months (one query when there is none). */
+export function pauseMoneyForPeriods(periods: readonly MonthPeriod[], clientIds?: readonly string[]) {
+  return pauseMoneyFor(periods.map(p => pauseMonth(monthKeyOf(p))), clientIds ? { clientIds } : {})
+}
+
 /** Each client's figures for the month, keyed by client id. */
 export async function monthTotalsByClient(
   period: MonthPeriod,
   clientIds?: readonly string[],
 ): Promise<Map<string, PeriodTotals>> {
-  const visits = await monthVisits(period, clientIds)
-  return periodTotalsByClient(toPeriodJobs(visits))
+  const [visits, money] = await Promise.all([monthVisits(period, clientIds), pauseMoneyForPeriods([period], clientIds)])
+  return withPauseMoney(periodTotalsByClient(toPeriodJobs(visits)), monthKeyOf(period), money)
 }
 
 /**
@@ -122,10 +158,11 @@ export async function lastThreeMonthsByClient(
   // One query for the three months, then each month on its own: the Clients
   // list runs on one database connection per request.
   const visits = await visitsBetween(months[0].periodStart, months[2].periodEnd, ["COMPLETED"], clientIds)
+  const money = await pauseMoneyForPeriods(months, clientIds)
   const totals = new Map<string, number>()
   for (const m of months) {
     const inMonth = visits.filter(v => v.date >= m.periodStart && v.date <= m.periodEnd)
-    periodTotalsByClient(toPeriodJobs(inMonth)).forEach((t, clientId) =>
+    withPauseMoney(periodTotalsByClient(toPeriodJobs(inMonth)), monthKeyOf(m), money).forEach((t, clientId) =>
       totals.set(clientId, Math.round(((totals.get(clientId) ?? 0) + t.revenue) * 100) / 100))
   }
   return totals

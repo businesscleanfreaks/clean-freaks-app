@@ -20,9 +20,11 @@ import {
   obligationKeysForJobs,
   obligationLines,
   obligationsTotal,
+  periodOf,
   type PayableJob,
 } from '@/lib/payment-obligations'
 import { flatPayGroups } from '@/lib/pay-groups'
+import { pauseMoneyFor, pauseMonth } from '@/lib/pause-money-db'
 
 export async function POST(
   request: Request,
@@ -217,8 +219,13 @@ export async function POST(
     // no obligation, so nothing recorded them: the payment history could not
     // count them, undoing a clean on the same payment took their money with it,
     // and nothing ever unmarked one.
+    // Breaks and pauses reduce a flat-paid cleaner's month as chosen (lib/pause-money.ts).
+    const pauseMoney = await pauseMoneyFor(
+      [...new Set(jobs.map(job => periodOf(job.date)))].map(pauseMonth),
+      { locationIds: [...new Set(jobs.map(job => job.locationId))] },
+    )
     const obligations = [
-      ...buildObligations(payableJobs),
+      ...buildObligations(payableJobs, pauseMoney.byPayGroup),
       ...buildAddOnObligations(assignedAddOns.map(addOn => ({
         id: addOn.id,
         description: addOn.description,
