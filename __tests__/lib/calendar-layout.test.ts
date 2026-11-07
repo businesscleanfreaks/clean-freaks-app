@@ -46,4 +46,10 @@ describe("calendar collision layout", () => {
     expect(layout.positions.every(item => item.columnCount === 1)).toBe(true)
     expect(layout.overflow).toHaveLength(0)
   })
+
+  it("draws an overnight window (PINOK, 8:30 PM to 8:30 AM) to the end of its start day, not as one hour", () => {
+    const layout = buildTimelineLayout([job("pinok", "20:30", "08:30")])
+    expect(layout.positions[0].start).toBe(20 * 60 + 30)
+    expect(layout.positions[0].end).toBe(24 * 60)
+  })
 })

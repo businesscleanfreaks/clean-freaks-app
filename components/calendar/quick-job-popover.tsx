@@ -15,6 +15,8 @@ import { refreshCalendarData } from "./calendar-client"
 import type { AddOnService, JobWithFullRelations, Subcontractor } from "@/types"
 import { parseFeeInput, suggestedCancellationFee } from "@/lib/cancellation-fee"
 import { VisitConsumables } from "./visit-consumables"
+import { timeChoices } from "@/lib/clock"
+import { TimeNotes } from "@/components/ui/time-notes"
 
 type QuickJob = JobWithFullRelations & {
   notes?: string | null
@@ -31,14 +33,6 @@ interface QuickJobPopoverProps {
   anchor?: { left: number; top: number } | null
 }
 
-const timeOptions = Array.from({ length: 48 }, (_, index) => {
-  const hour = Math.floor(index / 2)
-  const minute = index % 2 === 0 ? 0 : 30
-  const value = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`
-  const period = hour >= 12 ? "PM" : "AM"
-  const displayHour = hour % 12 || 12
-  return { value, label: `${displayHour}:${String(minute).padStart(2, "0")} ${period}` }
-})
 
 function addMinutes(time: string, amount: number) {
   const [hour, minute] = time.split(":").map(Number)
@@ -932,11 +926,18 @@ export function QuickJobPopover({ job, open, onOpenChange, onChangeSchedule, sub
             <div className="grid grid-cols-[1.35fr_1fr_1fr] gap-2">
               <input type="date" value={date} onChange={event => setDate(event.target.value)} disabled={locked} className="min-w-0 rounded-lg border border-[#d7dee7] bg-[#f8fafc] px-2.5 py-2.5 text-[13px] font-semibold text-[#1f2937] outline-none focus:border-[#0d9488] disabled:opacity-60" />
               <select value={startTime} onChange={event => { setStartTime(event.target.value); if (!job.startWindowEnd) setEndTime(addMinutes(event.target.value, 60)) }} disabled={locked} className="min-w-0 rounded-lg border border-[#d7dee7] bg-[#f8fafc] px-2 py-2.5 text-[12px] font-semibold outline-none focus:border-[#0d9488] disabled:opacity-60">
-                {timeOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                {timeChoices(startTime, endTime).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
               <select value={endTime} onChange={event => setEndTime(event.target.value)} disabled={locked || !job.startWindowBegin} title={!job.startWindowBegin ? "Exact-time jobs use the schedule duration" : undefined} className="min-w-0 rounded-lg border border-[#d7dee7] bg-[#f8fafc] px-2 py-2.5 text-[12px] font-semibold outline-none focus:border-[#0d9488] disabled:opacity-60">
-                {timeOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                {timeChoices(startTime, endTime).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
+            </div>
+            <div className="mt-2">
+              <TimeNotes
+                start={startTime}
+                end={job.startWindowBegin ? endTime : null}
+                dayLabel={date ? new Date(`${date}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : undefined}
+              />
             </div>
           </section>
 

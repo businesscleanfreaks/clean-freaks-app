@@ -9,6 +9,7 @@ import { normaliseMonthlyPattern } from "./monthly-pattern"
 import { defaultWeekday } from "./schedule-dates"
 import { ordinal } from "./client-listing-facts"
 import { pausedWas, type ClientListFacts, type ClientListStatus } from "./client-listing"
+import { isOvernight } from "./clock"
 
 const FULL_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -130,7 +131,9 @@ export function arrivalInfo(s: ArrivalSchedule): Arrival {
   if (s.timeType === "WINDOW" && (s.startWindowBegin || s.startWindowEnd)) {
     const from = clockLabel(s.startWindowBegin)
     const to = clockLabel(s.startWindowEnd || s.startWindowBegin)
-    return { tag: "Window", bg: "#eef2fb", fg: "#3b5bdb", line: `Anytime ${from} – ${to}` }
+    // PINOK: 8:30 PM to 8:30 AM is overnight (lib/clock.ts).
+    const nextDay = isOvernight(s.startWindowBegin, s.startWindowEnd) ? " the next day" : ""
+    return { tag: "Window", bg: "#eef2fb", fg: "#3b5bdb", line: `Anytime ${from} – ${to}${nextDay}` }
   }
   if (s.startTime) {
     return { tag: "Set time", bg: "#fdf0df", fg: "#b45309", line: `Arrives at ${clockLabel(s.startTime)}` }

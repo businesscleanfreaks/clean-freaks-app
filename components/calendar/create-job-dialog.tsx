@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { TimePicker } from "@/components/ui/time-picker"
+import { TimeNotes } from "@/components/ui/time-notes"
 import { format } from "date-fns"
 import {
   Calendar as CalendarIcon,
@@ -933,6 +934,11 @@ export function CreateJobDialog({
                         </div>
                       </div>
                     )}
+                    <TimeNotes
+                      start={timeType === 'specific' ? startTime : startWindowBegin}
+                      end={timeType === 'specific' ? null : startWindowEnd}
+                      dayLabel={jobDate ? jobDate.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : undefined}
+                    />
                   </div>
 
                   {/* Trial clean toggle */}
@@ -1136,6 +1142,11 @@ export function CreateJobDialog({
                         </div>
                       </div>
                     )}
+                    <TimeNotes
+                      start={timeType === 'specific' ? startTime : startWindowBegin}
+                      end={timeType === 'specific' ? null : startWindowEnd}
+                      dayLabel={jobDate ? jobDate.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : undefined}
+                    />
                   </div>
 
                   {/* Trial clean toggle */}

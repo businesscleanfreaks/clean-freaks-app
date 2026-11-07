@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/select"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { TimePicker } from "@/components/ui/time-picker"
+import { TimeNotes } from "@/components/ui/time-notes"
 import { SimpleTooltip } from "@/components/ui/simple-tooltip"
 import { InlineHelp } from "@/components/ui/inline-help"
 import { logger } from "@/lib/logger"
@@ -1388,6 +1389,10 @@ function ScheduleFormInner({
               </div>
             </div>
           )}
+          <TimeNotes
+            start={formData.timeType === 'SPECIFIC' ? formData.startTime : formData.startWindowBegin}
+            end={formData.timeType === 'SPECIFIC' ? null : formData.startWindowEnd}
+          />
 
           {/* Pay Types */}
           <div className="grid gap-4 md:grid-cols-2">

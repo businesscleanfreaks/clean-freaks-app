@@ -55,6 +55,8 @@ describe("arrival", () => {
   it("tags a set time, a window, and anytime", () => {
     expect(arrivalInfo({ timeType: "SPECIFIC", startTime: "09:00" })).toMatchObject({ tag: "Set time", line: "Arrives at 9 AM" })
     expect(arrivalInfo({ timeType: "WINDOW", startWindowBegin: "08:00", startWindowEnd: "11:00" })).toMatchObject({ tag: "Window", line: "Anytime 8 AM – 11 AM" })
+    // PINOK's overnight window.
+    expect(arrivalInfo({ timeType: "WINDOW", startWindowBegin: "20:30", startWindowEnd: "08:30" })).toMatchObject({ tag: "Window", line: "Anytime 8:30 PM – 8:30 AM the next day" })
     expect(arrivalInfo({ timeType: "SPECIFIC" })).toMatchObject({ tag: "Flexible", line: "Anytime that day" })
   })
 })

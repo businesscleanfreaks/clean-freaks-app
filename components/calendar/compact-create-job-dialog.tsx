@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { TimePicker } from "@/components/ui/time-picker"
+import { TimeNotes } from "@/components/ui/time-notes"
 import { showError, showSuccess } from "@/lib/toast"
 import useSWR from "swr"
 import { fetcher } from "@/lib/fetcher"
@@ -901,6 +902,13 @@ export function CompactCreateJobDialog({
                       <span className="text-xs text-slate-400">to</span>
                       <div className="flex-1"><TimePicker value={startWindowEnd} onChange={setStartWindowEnd} /></div>
                     </div>
+                  )}
+                  {timeMode !== "tbd" && (
+                    <TimeNotes
+                      start={timeMode === "specific" ? startTime : startWindowBegin}
+                      end={timeMode === "specific" ? null : startWindowEnd}
+                      dayLabel={jobDate ? jobDate.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : undefined}
+                    />
                   )}
                 </div>
               )}

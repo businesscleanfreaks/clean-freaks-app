@@ -30,6 +30,7 @@ import { useCalendarFilters } from '@/lib/calendar-filter-context'
 import { CalendarFilterDrawer } from './calendar-filter-drawer'
 import { hasFinalInvoice } from '@/lib/invoice-status'
 import { isOneOffClean, isRailClean as isRailCleanFor } from '@/lib/calendar-special'
+import { dayTimeline, isOvernight, windowLabel } from "@/lib/clock"
 
 interface CalendarViewProps {
   jobs: JobWithFullRelations[]
@@ -119,16 +120,23 @@ function formatTimelineRange(start: number, end: number) {
   return `${minutesToShortTime(start, !samePeriod)} - ${minutesToShortTime(end)}`
 }
 
+/** A card's time line; an overnight window says where it really ends. */
+function jobTimelineLabel(job: JobWithFullRelations, start: number, end: number) {
+  if (job.startWindowBegin && isOvernight(job.startWindowBegin, job.startWindowEnd)) {
+    return windowLabel(job.startWindowBegin, job.startWindowEnd)
+  }
+  return formatTimelineRange(start, end)
+}
+
 export function buildTimelineLayout(jobs: JobWithFullRelations[], maxColumns = 3) {
   const timed = jobs
     .map(job => {
       const startValue = job.startTime || job.startWindowBegin
-      if (!startValue) return null
-      const start = timeToMinutes(startValue)
-      const explicitEnd = job.startWindowBegin ? job.startWindowEnd : null
-      let end = explicitEnd ? timeToMinutes(explicitEnd) : start + 60
-      if (end <= start) end = start + 60
-      return { job, start, end: Math.max(end, start + 15) }
+      // An overnight window (PINOK: 8:30 PM to 8:30 AM) runs to the end of
+      // its start day here; it used to be drawn as one hour (lib/clock.ts).
+      const span = dayTimeline(startValue, job.startWindowBegin ? job.startWindowEnd : null)
+      if (!span) return null
+      return { job, start: span.start, end: Math.max(span.end, span.start + 15) }
     })
     .filter((item): item is NonNullable<typeof item> => item !== null)
     .sort((a, b) => a.start - b.start || a.end - b.end)
@@ -2815,9 +2823,8 @@ export function CalendarView({ jobs: initialJobs, clients, subcontractors }: Cal
                 {crewColumns.map(crew => {
                   const crewJobs = jobsForCrew(crew.key).filter(job => job.status !== 'CANCELLED')
                   const totalHours = crewJobs.reduce((sum, job) => {
-                    const start = timeToMinutes(job.startTime || job.startWindowBegin)
-                    const end = job.startWindowBegin && job.startWindowEnd ? timeToMinutes(job.startWindowEnd) : start + 60
-                    return sum + Math.max(0, end - start) / 60
+                    const span = dayTimeline(job.startTime || job.startWindowBegin, job.startWindowBegin ? job.startWindowEnd : null)
+                    return sum + (span ? (span.end - span.start) / 60 : 1)
                   }, 0)
                   const initials = crew.key === '__unassigned__' ? '?' : crew.name.split(' ').map(part => part[0]).join('').slice(0, 2).toUpperCase()
                   return (
@@ -2909,7 +2916,7 @@ export function CalendarView({ jobs: initialJobs, clients, subcontractors }: Cal
                             key={job.id}
                             job={job}
                             disabled={hasFinalInvoice(job.invoiceLineItems) || job.subcontractorPaid || Boolean((job as JobWithFullRelations & { vendorPaid?: boolean }).vendorPaid) || job.status === 'CANCELLED'}
-                            title={`${formatTimelineRange(start, end)} ${job.location.client.name}`}
+                            title={`${jobTimelineLabel(job, start, end)} ${job.location.client.name}`}
                                                                                     onClick={(event) => {
                               event.stopPropagation()
                               handleJobClick(job, event)
@@ -2933,7 +2940,7 @@ export function CalendarView({ jobs: initialJobs, clients, subcontractors }: Cal
                           >
                             <div className="absolute inset-0 overflow-hidden px-[6px] py-[4px]">
                               <div title={job.location.client.name} style={status === 'cancelled' || unassigned ? undefined : { color: JOB_CARD_TEXT.client }} className={`truncate pr-3 text-[12px] font-extrabold ${status === 'cancelled' ? 'text-[#7f8ea3] line-through' : unassigned ? 'text-[#1E293B]' : ''}`}>{job.location.client.name}</div>
-                              {height >= 32 && <div style={status === 'cancelled' || unassigned ? undefined : { color: JOB_CARD_TEXT.time }} className={`mt-0.5 truncate text-[10.5px] font-bold ${status === 'cancelled' ? 'text-[#7f8ea3]' : unassigned ? 'text-[#526072]' : ''}`}>{formatTimelineRange(start, end)}</div>}
+                              {height >= 32 && <div style={status === 'cancelled' || unassigned ? undefined : { color: JOB_CARD_TEXT.time }} className={`mt-0.5 truncate text-[10.5px] font-bold ${status === 'cancelled' ? 'text-[#7f8ea3]' : unassigned ? 'text-[#526072]' : ''}`}>{jobTimelineLabel(job, start, end)}</div>}
                               {job.addOnServices?.[0] && height >= 54 && <span className="mt-1 inline-block max-w-full truncate rounded bg-[#FFF3B0] px-1.5 py-0.5 text-[8px] font-extrabold text-[#92400E]">+ {job.addOnServices[0].description}</span>}
                               {isSpecialClean(job) && status !== 'cancelled' && <Star className="absolute right-1.5 top-1.5 h-2.5 w-2.5 fill-[#FCD34D] text-[#D97706]" />}
                             </div>
@@ -3153,7 +3160,7 @@ export function CalendarView({ jobs: initialJobs, clients, subcontractors }: Cal
                           key={job.id}
                           job={job}
                           disabled={hasFinalInvoice(job.invoiceLineItems) || job.subcontractorPaid || Boolean((job as JobWithFullRelations & { vendorPaid?: boolean }).vendorPaid) || job.status === 'CANCELLED'}
-                          title={`${formatTimelineRange(start, end)} ${job.location.client.name}${performerName ? ` - ${performerName}` : ''}`}
+                          title={`${jobTimelineLabel(job, start, end)} ${job.location.client.name}${performerName ? ` - ${performerName}` : ''}`}
                                                                               onClick={(event) => {
                             event.stopPropagation()
                             if (isSelectionMode) {
