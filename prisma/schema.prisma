@@ -1166,6 +1166,10 @@ model BusinessSettings {
   autoGenerateInvoices     Boolean   @default(true)
   billingStartDate         DateTime?
   projectedExpenses        Json? // Dashboard monthly expense assumptions by category
+  /// Google Calendar check: the secret iCal address, encrypted (lib/crypto.ts).
+  googleCalendarIcsUrl     String?
+  /// Google Calendar check: {"<event place, normalised>": "<locationId>"}.
+  googleCalendarAliases    Json?
   updatedAt                DateTime  @updatedAt
 
   @@map("business_settings")

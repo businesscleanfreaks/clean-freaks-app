@@ -31,6 +31,7 @@ import { CalendarFilterDrawer } from './calendar-filter-drawer'
 import { hasFinalInvoice } from '@/lib/invoice-status'
 import { isOneOffClean, isRailClean as isRailCleanFor } from '@/lib/calendar-special'
 import { dayTimeline, isOvernight, windowLabel } from "@/lib/clock"
+import Link from "next/link"
 
 interface CalendarViewProps {
   jobs: JobWithFullRelations[]
@@ -2275,6 +2276,13 @@ export function CalendarView({ jobs: initialJobs, clients, subcontractors }: Cal
           <div className="flex-1" />
 
           {/* RIGHT: View toggle + density slider + Add Job + overflow */}
+          <Link
+            href="/calendar/check"
+            title="Compare the app with Google Calendar"
+            className="flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-[13px] font-semibold text-[#334155] hover:bg-[var(--cf-field)]"
+          >
+            Google check
+          </Link>
           <button
             type="button"
             onClick={() => setSpecialRailOpen(current => !current)}
