@@ -44,6 +44,11 @@ const WEEK_INTERVALS: Record<string, number> = {
   EVERY_6_WEEKS: 6,
 }
 
+/** Weeks between cleans for an every-N-weeks frequency; null for monthly and custom. */
+export function weekIntervalOf(frequency: string): number | null {
+  return WEEK_INTERVALS[frequency] ?? null
+}
+
 export function utcDateOnly(date: Date): Date {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 12, 0, 0))
 }

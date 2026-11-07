@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/db'
-import { businessToday } from './business-time'
+import { businessToday, businessTodayKey } from './business-time'
+import { anchorAfterEdit } from './first-clean'
 import { logger } from '@/lib/logger'
 import { hasFinalInvoice } from '@/lib/invoice-status'
 import {
@@ -453,6 +454,14 @@ export async function previewScheduleChanges(
   const candidateDates = calculateScheduleDates({
     frequency: String(merged.frequency),
     startDate: new Date(merged.startDate),
+    // The weeks count from the series' first clean, as the rebuild counts
+    // them; the preview counted from the start date, so a split
+    // every-two-weeks schedule previewed on the wrong weeks.
+    cadenceAnchor: anchorAfterEdit(
+      { startDate: new Date(schedule.startDate), cadenceAnchor: schedule.cadenceAnchor ? new Date(schedule.cadenceAnchor) : null },
+      updates as { startDate?: Date | string | null; cadenceAnchor?: Date | string | null },
+      businessTodayKey(),
+    ),
     daysOfWeek: merged.daysOfWeek ?? null,
     monthlyPattern: merged.monthlyPattern ?? null,
     customDates: merged.customDates ?? null,

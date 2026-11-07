@@ -6,8 +6,10 @@ import { updateScheduleSchema } from '@/lib/validations'
 import { logger } from '@/lib/logger'
 import { triggerSystemRefresh } from '@/lib/cascading-updates'
 import { regenerateJobsForSchedule } from '@/lib/regenerate-schedule-jobs'
-import { clearVisitsAfterEnd } from '@/lib/schedule-end'
+import { clearVisitsAfterEnd, clearVisitsBeforeStart } from '@/lib/schedule-end'
 import { parseDateOnlyForStorage } from '@/lib/date-only'
+import { businessToday, businessTodayKey } from '@/lib/business-time'
+import { anchorAfterEdit } from '@/lib/first-clean'
 import { requireAuth } from '@/lib/auth'
 import { handleApiError } from '@/lib/api-error-handler'
 
@@ -121,6 +123,9 @@ export async function PUT(
     if (updateData.endDate) {
       updateData.endDate = parseDateOnlyForStorage(updateData.endDate as string | Date)
     }
+    if (updateData.cadenceAnchor) {
+      updateData.cadenceAnchor = parseDateOnlyForStorage(updateData.cadenceAnchor as string)
+    }
     
     // Ensure only valid Prisma fields are included (remove any undefined or null values that might cause issues)
     const cleanUpdateData: Record<string, unknown> = {}
@@ -150,6 +155,16 @@ export async function PUT(
 
     const hasUpdatedStartDate = Object.prototype.hasOwnProperty.call(cleanUpdateData, 'startDate')
     const hasUpdatedEndDate = Object.prototype.hasOwnProperty.call(cleanUpdateData, 'endDate')
+
+    // A schedule that has not started yet, given a new start date, is on the
+    // weeks of its new first clean. Its weeks used to stay counted from the
+    // old start, so an every-two-weeks client moved to the following week
+    // still cleaned on the old weeks. Once it has started, its weeks only
+    // change when they are picked on purpose (cadenceAnchor).
+    if (hasUpdatedStartDate && !('cadenceAnchor' in cleanUpdateData)) {
+      const anchor = anchorAfterEdit(existingSchedule, cleanUpdateData as { startDate?: Date }, businessTodayKey())
+      if (anchor !== existingSchedule.cadenceAnchor) cleanUpdateData.cadenceAnchor = anchor
+    }
     const nextStartDate = hasUpdatedStartDate
       ? (cleanUpdateData.startDate as Date)
       : existingSchedule.startDate
@@ -211,6 +226,10 @@ export async function PUT(
     const afterEnd = hasUpdatedEndDate && schedule.endDate
       ? await clearVisitsAfterEnd(prisma, schedule.id, schedule.endDate)
       : null
+    // A start moved later clears the visits from today up to it (lib/schedule-end.ts).
+    const beforeStart = hasUpdatedStartDate && schedule.startDate > existingSchedule.startDate
+      ? await clearVisitsBeforeStart(prisma, schedule.id, businessToday(), schedule.startDate)
+      : null
 
     // Revalidate all schedule-related pages
     revalidateSchedulePages(schedule.location.client.id)
@@ -218,7 +237,7 @@ export async function PUT(
     // Trigger system refresh since job regeneration affects many entities
     await triggerSystemRefresh()
 
-    return NextResponse.json({ ...schedule, regenerationSummary: summary, afterEnd })
+    return NextResponse.json({ ...schedule, regenerationSummary: summary, afterEnd, beforeStart })
   } catch (error) {
     logger.error('Error updating schedule:', error)
     return handleApiError(error, 'Failed to update schedule')

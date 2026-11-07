@@ -22,6 +22,8 @@ import { keptAfterEndNote } from "@/lib/schedule-end-note"
 import { createScheduleSchema, updateScheduleSchema } from "@/lib/validations"
 import { dateInputValue as formatDateForInput } from "@/lib/date-only"
 import { businessTodayKey } from "@/lib/business-time"
+import { firstCleanOptions, currentOption, nextCleans, sameDayClashes, clashDays, type OtherService } from "@/lib/first-clean"
+import { weekIntervalOf } from "@/lib/schedule-dates"
 import { ScheduleDiffPreview, type ScheduleDiff } from "./cockpit/schedule-diff-preview"
 
 // Plain-language date for the "when does this change start" messaging.
@@ -57,6 +59,7 @@ export interface ScheduleRecord {
   monthlyPattern?: string | null
   startDate?: string | Date | null
   endDate?: string | Date | null
+  cadenceAnchor?: string | Date | null
   startTime?: string | null
   startWindowBegin?: string | null
   startWindowEnd?: string | null
@@ -89,6 +92,8 @@ interface ScheduleFormProps {
   mode?: ScheduleFormMode
   futureStartDate?: string | Date
   embedded?: boolean
+  /** The other running services at this place, for the same-day warning (lib/first-clean.ts). */
+  otherServices?: OtherService[]
   onSuccess: () => void
   onCancel: () => void
 }
@@ -171,6 +176,7 @@ export function ScheduleForm({
   mode,
   futureStartDate,
   embedded = false,
+  otherServices,
   onSuccess,
   onCancel,
 }: ScheduleFormProps) {
@@ -184,6 +190,7 @@ export function ScheduleForm({
       mode={resolvedMode}
       futureStartDate={futureStartDate}
       embedded={embedded}
+      otherServices={otherServices}
       onSuccess={onSuccess}
       onCancel={onCancel}
     />
@@ -216,10 +223,13 @@ function ScheduleFormInner({
   mode = schedule ? 'edit' : 'create',
   futureStartDate,
   embedded = false,
+  otherServices,
   onSuccess,
   onCancel,
 }: ScheduleFormProps) {
   const [loading, setLoading] = useState(false)
+  // "Fix a mistake" on a running every-N-weeks schedule: the week picked for it.
+  const [pickedAnchor, setPickedAnchor] = useState<string | null>(null)
   const [previewLoading, setPreviewLoading] = useState(false)
   const [preview, setPreview] = useState<PreviewData | null>(null)
   const [futurePreview, setFuturePreview] = useState<FutureChangePreviewData | null>(null)
@@ -228,6 +238,7 @@ function ScheduleFormInner({
   const [subcontractors, setSubcontractors] = useState<Array<{ id: string; name: string; isActive?: boolean }>>([])
   const [carryForwardRecurringAddOns, setCarryForwardRecurringAddOns] = useState(true)
   const isFutureChange = mode === 'future'
+
   const recurringAddOnCount = schedule?.recurringAddOnServices?.length || 0
   
   // 2x Monthly pattern state
@@ -324,6 +335,47 @@ function ScheduleFormInner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formData, monthlyPatternType, fixedDates, nthWeekday, nthWeeks, carryForwardRecurringAddOns])
 
+  // Which week an every-N-weeks client is on (lib/first-clean.ts). A new
+  // schedule, or one not started yet, picks its first clean (the start date);
+  // a running one, when fixing a mistake, picks the week its series is on.
+  const weekPlan = useMemo(() => {
+    const todayKey = businessTodayKey()
+    const every = weekIntervalOf(formData.frequency) ?? 0
+    const empty = { options: [] as { date: string; weekOf: string }[], selected: -1, original: -1, byAnchor: false, upcoming: [] as string[], clashes: [] as { label: string; dates: string[] }[], every }
+    if (!every || formData.daysOfWeek.length === 0) return empty
+    const savedStart = schedule?.startDate ? formatDateForInput(schedule.startDate) : null
+    const savedAnchor = schedule ? formatDateForInput(schedule.cadenceAnchor ?? schedule.startDate) : null
+    const notStarted = !savedStart || savedStart > todayKey
+    const byStart = !isFutureChange && notStarted
+    const byAnchor = !isFutureChange && !notStarted && mode === 'edit'
+    const fromToday = firstCleanOptions(formData.frequency, formData.daysOfWeek, todayKey)
+    const last = fromToday[fromToday.length - 1]?.date
+    const options = byStart
+      ? (formData.startDate && last && formData.startDate > last ? firstCleanOptions(formData.frequency, formData.daysOfWeek, formData.startDate) : fromToday)
+      : byAnchor ? fromToday : []
+    const anchor = byStart ? formData.startDate : byAnchor ? (pickedAnchor ?? savedAnchor) : savedAnchor
+    if (!anchor || !formData.startDate) return { ...empty, options, byAnchor }
+    const params = {
+      frequency: formData.frequency,
+      startDate: byStart || isFutureChange ? formData.startDate : (savedStart as string),
+      cadenceAnchor: anchor,
+      daysOfWeek: JSON.stringify(formData.daysOfWeek),
+      monthlyPattern: null,
+      customDates: null,
+      excludedDates: null,
+      endDate: formData.endDate || null,
+    }
+    return {
+      options,
+      byAnchor,
+      every,
+      selected: byStart ? options.findIndex(o => o.date === formData.startDate) : byAnchor ? currentOption(options, formData.frequency, anchor) : -1,
+      original: byAnchor && savedAnchor ? currentOption(options, formData.frequency, savedAnchor) : -1,
+      upcoming: every >= 2 ? nextCleans(params, todayKey) : [],
+      clashes: otherServices && otherServices.length > 0 ? sameDayClashes(params, otherServices, todayKey) : [],
+    }
+  }, [formData.frequency, formData.daysOfWeek, formData.startDate, formData.endDate, schedule, isFutureChange, mode, pickedAnchor, otherServices])
+
   const daysOfWeekOptions = [
     { value: 0, label: 'Sunday' },
     { value: 1, label: 'Monday' },
@@ -412,6 +464,7 @@ function ScheduleFormInner({
       startDate,
       endDate,
       subcontractorId: formData.subcontractorId || null,
+      ...(pickedAnchor && schedule && !isFutureChange ? { cadenceAnchor: pickedAnchor } : {}),
     }
     
     const validationResult = schema.safeParse(validationData)
@@ -612,6 +665,8 @@ function ScheduleFormInner({
       }
       const kept = keptAfterEndNote(result.afterEnd)
       if (kept) showWarning(kept)
+      const keptBefore = keptAfterEndNote(result.beforeStart, "before the new start date")
+      if (keptBefore) showWarning(keptBefore)
 
       onSuccess()
     } catch (error) {
@@ -1496,6 +1551,46 @@ function ScheduleFormInner({
               <p className="text-xs text-muted-foreground">Leave blank for ongoing schedule</p>
             </div>
           </div>
+
+          {(weekPlan.options.length > 0 || weekPlan.upcoming.length > 0) && (
+            <div className="space-y-2 rounded-lg border border-gray-200 p-3">
+              {weekPlan.options.length > 0 && (
+                <>
+                  <Label>{weekPlan.byAnchor ? 'Which week is this client on?' : 'Which week is the first clean?'}</Label>
+                  <div className="flex flex-wrap gap-2">
+                    {weekPlan.options.map((o, i) => (
+                      <button
+                        key={o.date}
+                        type="button"
+                        onClick={() => weekPlan.byAnchor
+                          ? setPickedAnchor(o.date)
+                          : setFormData({ ...formData, startDate: o.date })}
+                        className={`rounded-md border px-3 py-1.5 text-xs font-semibold ${i === weekPlan.selected ? 'border-teal-600 bg-teal-50 text-teal-800' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}
+                      >
+                        {formatReadableDate(o.date)}{weekPlan.byAnchor && i === weekPlan.original ? ' (now)' : ''}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              {weekPlan.upcoming.length > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {isFutureChange ? "Keeps the client's weeks. " : ''}Cleans {weekPlan.upcoming.map(formatReadableDate).join(', ')}, then every {weekPlan.every} weeks.
+                </p>
+              )}
+            </div>
+          )}
+
+          {weekPlan.clashes.length > 0 && (
+            <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              {weekPlan.clashes.map(c => (
+                <p key={c.label}>
+                  Lands on the same day as {c.label}: {clashDays(c.dates)}.
+                  {weekPlan.every >= 2 ? ' If they should alternate, pick the other week above.' : ' Check the days if both should not happen that day.'}
+                </p>
+              ))}
+            </div>
+          )}
 
           {/* Schedule Active Toggle (only show when editing) */}
           {schedule && !isFutureChange && (

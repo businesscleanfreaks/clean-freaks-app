@@ -46,11 +46,28 @@ export function whyKept(visit: {
 }
 
 /** Remove a schedule's visits dated after its end date, keeping records. */
-export async function clearVisitsAfterEnd(db: PrismaClient, scheduleId: string, endDate: Date): Promise<EndClearResult> {
+export function clearVisitsAfterEnd(db: PrismaClient, scheduleId: string, endDate: Date): Promise<EndClearResult> {
   // The end date is a day stored at noon UTC: anything on a later day is after it.
   const dayAfter = new Date(Date.UTC(endDate.getUTCFullYear(), endDate.getUTCMonth(), endDate.getUTCDate() + 1))
+  return clearVisits(db, scheduleId, { gte: dayAfter })
+}
+
+/**
+ * A start date moved later: the visits from today up to the new start never
+ * happen, so they go, with the same records kept. The rebuild only reaches
+ * from the start date, so they used to stay (an every-two-weeks client moved
+ * a week later kept its old first clean). Nothing before today is touched.
+ */
+export function clearVisitsBeforeStart(db: PrismaClient, scheduleId: string, today: Date, newStart: Date): Promise<EndClearResult> {
+  const from = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()))
+  const until = new Date(Date.UTC(newStart.getUTCFullYear(), newStart.getUTCMonth(), newStart.getUTCDate()))
+  if (until <= from) return Promise.resolve({ removed: 0, kept: [] })
+  return clearVisits(db, scheduleId, { gte: from, lt: until })
+}
+
+async function clearVisits(db: PrismaClient, scheduleId: string, date: { gte: Date; lt?: Date }): Promise<EndClearResult> {
   const visits = await db.job.findMany({
-    where: { scheduleId, date: { gte: dayAfter } },
+    where: { scheduleId, date },
     select: {
       id: true,
       date: true,

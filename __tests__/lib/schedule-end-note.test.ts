@@ -13,4 +13,9 @@ describe('the note after an end date', () => {
     expect(keptAfterEndNote({ removed: 0, kept: [{ date: '2026-10-21', reason: 'moved' }] }))
       .toBe("1 visit after the end date was kept: Oct 21 (moved there by hand). Change or remove it by hand if it didn't happen.")
   })
+
+  it('says the same for visits kept before a later start date', () => {
+    expect(keptAfterEndNote({ removed: 1, kept: [{ date: '2026-11-10', reason: 'paid' }] }, 'before the new start date'))
+      .toBe("1 visit before the new start date was kept: Nov 10 (paid). Change or remove it by hand if it didn't happen.")
+  })
 })

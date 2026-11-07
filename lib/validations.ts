@@ -144,6 +144,9 @@ export const createScheduleSchema = scheduleFields.superRefine(requireWeekdays)
 // stopping or retiming an old schedule saved without days still works.
 export const updateScheduleSchema = scheduleFields.partial().extend({
   isActive: z.boolean().optional(),
+  // "Fix a mistake" on an every-N-weeks schedule: the first clean of the week
+  // the series should be on (lib/first-clean.ts).
+  cadenceAnchor: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick the week of the first clean').optional(),
 }).superRefine((data, ctx) => {
   if ('daysOfWeek' in data && data.frequency) requireWeekdays(data, ctx)
 })

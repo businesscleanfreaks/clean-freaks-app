@@ -557,6 +557,23 @@ function ScheduleEditor({ state, editor, onClose }: { state: ClientDetailState; 
   const location = client.locations.find(l => l.id === editor.locationId)
   const schedule = editor.schedule
   const siblings = client.locations.flatMap(l => (l.schedules || []).filter(s => s.isActive).map(s => s.id))
+  // The other services still running here, for the form's same-day warning (lib/first-clean.ts).
+  const todayKey = businessTodayKey()
+  const otherServices = (location?.schedules || [])
+    .filter(s => s.id !== schedule?.id && s.isActive && (!s.endDate || new Date(s.endDate).toISOString().slice(0, 10) >= todayKey))
+    .map(s => ({
+      label: `${scheduleHeadline(s)} (${rateText(s.defaultClientRate, s.clientPayType)})`,
+      params: {
+        frequency: s.frequency,
+        startDate: s.startDate,
+        cadenceAnchor: s.cadenceAnchor,
+        endDate: s.endDate,
+        daysOfWeek: s.daysOfWeek,
+        monthlyPattern: s.monthlyPattern,
+        customDates: s.customDates,
+        excludedDates: s.excludedDates,
+      },
+    }))
 
   return (
     <Modal title={schedule ? `Schedule · ${location?.name ?? ""}` : `Set up a schedule · ${location?.name ?? ""}`} onClose={onClose} width={620}>
@@ -597,6 +614,7 @@ function ScheduleEditor({ state, editor, onClose }: { state: ClientDetailState; 
         clientCleanerPayType={(client.cleanerPayType || "PER_CLEAN") as BillingType}
         schedule={schedule ? ({ ...schedule, locationId: editor.locationId } as unknown as ScheduleRecord) : undefined}
         mode={schedule ? mode : "create"}
+        otherServices={otherServices}
         onSuccess={done}
         onCancel={onClose}
       />
