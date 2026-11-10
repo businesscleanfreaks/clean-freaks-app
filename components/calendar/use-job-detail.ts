@@ -1115,7 +1115,7 @@ export function useJobDetail({ job, open, onOpenChange, subcontractors }: UseJob
       }
       const result = await response.json()
       const removed = result?.futureJobsRemoved ?? 0
-      showSuccess(`Converted to one-time${removed > 0 ? ` · ${removed} future clean${removed === 1 ? '' : 's'} removed` : ''}`)
+      showSuccess(`Converted to one-time${removed > 0 ? `, ${removed} future clean${removed === 1 ? '' : 's'} removed` : ''}`)
       setActiveQuickFixPanel(null)
       onOpenChange(false)
       // Refresh calendar / page data so the converted job and the cleared future cleans are visible
@@ -1823,7 +1823,7 @@ export function useJobDetail({ job, open, onOpenChange, subcontractors }: UseJob
       refreshCalendarData()
       onOpenChange(false)
       if (feeValue > 0) {
-        showSuccess(`Job cancelled · $${feeValue.toFixed(2)} fee added to the next invoice`)
+        showSuccess(`Job cancelled, $${feeValue.toFixed(2)} fee added to the next invoice`)
       } else {
         showJobUndo('Job cancelled', { status: originalStatus, notes: originalNotes })
       }

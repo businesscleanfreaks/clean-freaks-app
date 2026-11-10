@@ -130,7 +130,7 @@ describe("applyWarningFix", () => {
     })
   })
 
-  it("leaves the email untouched for a name warning · only the reviewer knows what was meant", () => {
+  it("leaves the email untouched for a name warning, only the reviewer knows what was meant", () => {
     const email = { subject: "Invoice", body: "Hi Nazaneen," }
     const [w] = preflight({ ...email, monthLabel: "August", otherFirstNames: ["Nazaneen"] })
     expect(applyWarningFix(w, email)).toEqual(email)

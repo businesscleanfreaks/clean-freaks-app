@@ -75,7 +75,7 @@ export function InvoiceDefaultsForm({ value, onChange }: Props) {
                 </span>
                 <div>
                   <div className="text-[13.5px] font-bold">Residential</div>
-                  <div className="mt-px text-[11.5px] text-[#7e8489]">Homes &amp; one-off cleans · usually pay fast</div>
+                  <div className="mt-px text-[11.5px] text-[#7e8489]">Homes &amp; one-off cleans, usually pay fast</div>
                 </div>
               </div>
               <Segmented
@@ -91,7 +91,7 @@ export function InvoiceDefaultsForm({ value, onChange }: Props) {
                 </span>
                 <div>
                   <div className="text-[13.5px] font-bold">Commercial</div>
-                  <div className="mt-px text-[11.5px] text-[#7e8489]">Recurring accounts · billed on terms</div>
+                  <div className="mt-px text-[11.5px] text-[#7e8489]">Recurring accounts, billed on terms</div>
                 </div>
               </div>
               <Segmented

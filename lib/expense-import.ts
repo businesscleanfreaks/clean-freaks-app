@@ -398,7 +398,7 @@ export function parseExpenseRow(row: RawRow, sourceRow: number | null, options: 
   }
   if (money.amount === 0) return problem("amount is zero")
   if (money.isCredit && !options.allowCredits) {
-    return problem(`credit or refund of ${money.amount.toFixed(2)} · needs a decision`)
+    return problem(`credit or refund of ${money.amount.toFixed(2)}, needs a decision`)
   }
 
   const description = cleanText(columns.description ? row[columns.description] : "")

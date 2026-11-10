@@ -127,7 +127,7 @@ const payablesOwed = async (subId: string, clientId: string) =>
 async function payLikePayablesUi(subId: string, accounts: PayablesAccount[]) {
   const jobIds = Array.from(new Set(accounts.filter(a => a.itemKind !== 'addon').flatMap(a => a.payableItemIds)))
   const addOnIds = Array.from(new Set(accounts.filter(a => a.itemKind === 'addon').flatMap(a => a.payableItemIds)))
-  const body = { jobIds, addOnIds, datePaid: ymd(new Date()), notes: 'Method: Zelle · Ref: T1' }
+  const body = { jobIds, addOnIds, datePaid: ymd(new Date()), notes: 'Method: Zelle, Ref: T1' }
   const send = (b: object) =>
     postPayment(new Request('http://test/pay', { method: 'POST', body: JSON.stringify(b) }), { params: { id: subId } })
   let res = await send(body)
@@ -168,7 +168,7 @@ async function dashboardCleanerCost(clientName: string) {
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
-describe('1 · cancelled clean with a gas fee', () => {
+describe('1, cancelled clean with a gas fee', () => {
   // A cleaner whose clean is cancelled with a $20 gas fee is shown $20 owed but paid their full $150 rate.
   it('records the $20 fee that Payables shows, not the $150 clean rate', async () => {
     setClock(24)
@@ -224,7 +224,7 @@ describe('1 · cancelled clean with a gas fee', () => {
 })
 
 // ═════════════════════════════════════════════════════════════════════════════
-describe('2 · a flat month split in two by a schedule change', () => {
+describe('2, a flat month split in two by a schedule change', () => {
   // Changing a flat-rate schedule mid-month makes Payables owe the cleaner the $1,200 month twice.
   it('change-going-forward mid-month: Payables owes the $1,200 month once', async () => {
     setClock(24)
@@ -313,7 +313,7 @@ describe('2 · a flat month split in two by a schedule change', () => {
 })
 
 // ═════════════════════════════════════════════════════════════════════════════
-describe('3 · paying a flat month before it is over', () => {
+describe('3, paying a flat month before it is over', () => {
   // A cleaner paid for the month on the 12th shows the whole $1,200 owed again once the rest of the month's cleans happen.
   it('owes nothing more for the month once it has been paid', async () => {
     setClock(12)
@@ -345,7 +345,7 @@ describe('3 · paying a flat month before it is over', () => {
 })
 
 // ═════════════════════════════════════════════════════════════════════════════
-describe('4 · flat rate after a rate-forward', () => {
+describe('4, flat rate after a rate-forward', () => {
   // Payables shows the cleaner the new $3,400 monthly rate but the payment records the old $3,000.
   it('records the same monthly amount Payables shows', async () => {
     setClock(24)

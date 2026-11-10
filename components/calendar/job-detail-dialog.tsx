@@ -201,7 +201,7 @@ function JobDetailDialogInner({ job, open, onOpenChange, subcontractors }: JobDe
       const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
       if (Array.isArray(arr) && arr.length) days = arr.map((d: number) => names[d]).join(', ')
     } catch { /* ignore */ }
-    return days ? `${label} · ${days}` : label
+    return days ? `${label}, ${days}` : label
   })()
 
   const quickActionButtons = [

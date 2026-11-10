@@ -146,8 +146,8 @@ export function InvoicingWorkspace({
       if (result.skipped) parts.push(`${result.skipped} skipped (no email)`)
       if (result.needsReview) parts.push(`${result.needsReview} need review (don't match schedule)`)
       if (result.failed) parts.push(`${result.failed} failed`)
-      if (result.sent > 0) showSuccess(parts.join(" · "))
-      else showError(parts.join(" · "))
+      if (result.sent > 0) showSuccess(parts.join(", "))
+      else showError(parts.join(", "))
     } catch {
       showError("Batch send failed")
     } finally {
@@ -188,7 +188,7 @@ export function InvoicingWorkspace({
         <button
           type="button"
           onClick={() => setNewInvoiceOpen(true)}
-          title="For charges that don't come from a scheduled clean · fees, supplies, or work done off-calendar."
+          title="For charges that don't come from a scheduled clean: fees, supplies, or work done off-calendar."
           className="inline-flex flex-none items-center gap-1.5 rounded-[9px] border border-[#e4e7ec] bg-white px-3.5 py-[9px] text-[12.5px] font-bold text-[#475467] transition-colors hover:bg-[#f7f8fa]"
         >
           <Plus className="h-[15px] w-[15px]" /> New Invoice
@@ -245,7 +245,7 @@ export function InvoicingWorkspace({
             <button
               onClick={() => setListCollapsed(true)}
               aria-label="Hide the invoice list"
-              title="Hide the list · back to the two-pane review"
+              title="Hide the list and go back to the two-pane review"
               className="rounded p-1 text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-700"
             >
               <PanelLeftClose size={15} />
@@ -272,7 +272,7 @@ export function InvoicingWorkspace({
             <div className="border-b border-stone-100 px-3 py-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="text-[12px] text-stone-600">
-                  <span className="font-semibold text-stone-800">{ws.verifiedReady.length} verified</span> · {formatCurrency(verifiedTotal)}
+                  <span className="font-semibold text-stone-800">{ws.verifiedReady.length} verified</span>, {formatCurrency(verifiedTotal)}
                 </div>
                 <button onClick={() => setConfirmSend({ targets: ws.verifiedReady, isAll: true })} disabled={!!batch}
                   className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-white px-3 py-1.5 text-[12px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-50 disabled:opacity-60">
@@ -326,7 +326,7 @@ export function InvoicingWorkspace({
               <button onClick={() => setConfirmSend({ targets: ws.checkedList, isAll: false })} disabled={!!batch}
                 className="flex w-full items-center justify-center gap-1.5 rounded-md py-2 text-[12px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
                 style={{ background: "#0D9488" }}>
-                <Send size={13} /> Send {ws.checkedList.length} selected · {formatCurrency(checkedTotal)}
+                <Send size={13} /> Send {ws.checkedList.length} selected, {formatCurrency(checkedTotal)}
               </button>
             </div>
           )}
@@ -338,7 +338,7 @@ export function InvoicingWorkspace({
         {!listCollapsed && (
         <div onMouseDown={startListResize} onDoubleClick={() => { setListWidth(330); try { localStorage.setItem("cf-inv-listW", "330") } catch { /* noop */ } }}
           className="w-1.5 shrink-0 cursor-col-resize bg-stone-200 transition-colors hover:bg-teal-400"
-          title="Drag to resize · Double-click to reset" />
+          title="Drag to resize, double-click to reset" />
         )}
 
         {/* Review column: the queue control sits directly above the card it
@@ -370,11 +370,10 @@ export function InvoicingWorkspace({
               <span className="inline-block w-[2ch] text-right tabular-nums">{ws.queuePos > 0 ? ws.queuePos : "-"}</span>
               {" of "}
               <span className="inline-block w-[2ch] text-right tabular-nums">{ws.queueTotal}</span>
-              {" to send"}
+              {ws.queueGroup ? " to send," : " to send"}
             </button>
             {ws.queueGroup && (
               <>
-                <span className="flex-none text-[#d2d8de]">·</span>
                 {/* A fixed slot the width of the longest phrase. Without it the
                     pill resized as you stepped between a flat-rate and a
                     per-clean invoice, and the arrows moved under the cursor. */}
@@ -439,7 +438,7 @@ export function InvoicingWorkspace({
         {!listCollapsed && (
           <div onMouseDown={startDetailResize} onDoubleClick={() => setDetailWidth(340)}
             className="w-1.5 shrink-0 cursor-col-resize bg-stone-200 transition-colors hover:bg-teal-400"
-            title="Drag to resize · Double-click to reset" />
+            title="Drag to resize, double-click to reset" />
         )}
 
         {/* PDF preview · a distinct container beside the review card, sharing
@@ -705,10 +704,10 @@ function DetailPanel({ inv, month, onCompose }: {
       .filter((li) => li.sourceType === "ADD_ON" || li.sourceType === "RECURRING_ADD_ON")
       .reduce((s, li) => s + li.price * li.quantity, 0)
     const rows: Array<{ label: string; value: string; flag: boolean }> = [
-      { label: "Cancellations", value: counts.SKIPPED ? `${counts.SKIPPED} this month${credit ? ` · -${formatCurrency(credit)}` : ""}` : "None", flag: !!counts.SKIPPED },
+      { label: "Cancellations", value: counts.SKIPPED ? `${counts.SKIPPED} this month${credit ? `, -${formatCurrency(credit)}` : ""}` : "None", flag: !!counts.SKIPPED },
       { label: "Rate vs last month", value: priceEx ? priceEx.message : "No change", flag: !!priceEx },
     ]
-    if (counts.ONE_TIME_ADD_ON) rows.push({ label: "Add-ons", value: `${counts.ONE_TIME_ADD_ON} this month${addOnTotal ? ` · +${formatCurrency(addOnTotal)}` : ""}`, flag: true })
+    if (counts.ONE_TIME_ADD_ON) rows.push({ label: "Add-ons", value: `${counts.ONE_TIME_ADD_ON} this month${addOnTotal ? `, +${formatCurrency(addOnTotal)}` : ""}`, flag: true })
     // One-off jobs: list each clean's date + amount (a one-off job line item is a
     // JOB with no scheduleId — recurring per-clean items always carry one).
     const oneOffItems = lineItems.filter((li) => li.sourceType === "JOB" && !li.scheduleId)
@@ -716,7 +715,7 @@ function DetailPanel({ inv, month, onCompose }: {
       const detail = oneOffItems
         .map((li) => {
           const datePart = li.description.split("—").pop()?.trim()
-          return `${datePart ? `${datePart} · ` : ""}${formatCurrency(li.price * li.quantity)}`
+          return `${datePart ? `${datePart}, ` : ""}${formatCurrency(li.price * li.quantity)}`
         })
         .join(", ")
       rows.push({ label: oneOffItems.length === 1 ? "One-off job" : `One-off jobs (${oneOffItems.length})`, value: detail, flag: true })
@@ -801,9 +800,8 @@ function DetailPanel({ inv, month, onCompose }: {
             <div className="mt-[3px] flex flex-wrap items-center gap-2 text-[15px] text-[#8b95a1]">
               <span className="inline-flex items-center gap-1">
                 <MapPin size={13} />
-                {locationLabel}
+                {locationLabel},
               </span>
-              <span className="text-[#d2d8de]">·</span>
               <span className="inline-flex items-center gap-1">
                 <CalendarDays size={13} />
                 Due {dueDate}
@@ -899,7 +897,7 @@ function DetailPanel({ inv, month, onCompose }: {
                 <div className="mt-3 space-y-1.5 border-t border-[#f1f3f6] pt-2.5">
                   {locationNames.map(name => (
                     <div key={name} className="flex items-center gap-2 text-[15px]">
-                      <span className="min-w-0 flex-1 truncate text-[#6b7480]">· {name}</span>
+                      <span className="min-w-0 flex-1 truncate text-[#6b7480]">{name}</span>
                       {/* No per-location price: the rate is a monthly one and
                           splitting it invites an argument about a number the
                           business never quoted. */}
@@ -937,15 +935,15 @@ function DetailPanel({ inv, month, onCompose }: {
                   className="flex-none text-[15px] font-bold"
                   style={{ color: payout.state === "locked" ? "#475569" : "#15803d" }}
                 >
-                  {payout.title}
+                  {payout.title},
                 </span>
-                <span className="min-w-0 truncate text-[12.5px] text-[#9aa3af]">· {payout.sub}</span>
+                <span className="min-w-0 truncate text-[12.5px] text-[#9aa3af]">{payout.sub}</span>
                 {payout.actionable ? (
                   <a
                     href="/payables"
                     className="ml-auto flex-none rounded-lg px-3 py-1.5 text-[15px] font-bold text-white"
                     style={{ background: "#16a34a" }}
-                    title="Open Cleaners to settle this · paying happens there, not here"
+                    title="Open Cleaners to settle this. Paying happens there, not here"
                   >
                     Pay {formatCurrency(payout.amount)}
                   </a>
@@ -958,9 +956,8 @@ function DetailPanel({ inv, month, onCompose }: {
             {/* When it was sent, when it is due, and the terms it went out on. */}
             <div className="flex items-center justify-between gap-3 pt-1">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="text-[15.5px] font-bold text-[#374151]">{sentWhenLabel}</span>
-                <span className="text-[#d2d8de]">·</span>
-                <span className="truncate text-[15px] text-stone-500">Due {dueDate}</span>
+                <span className="text-[15.5px] font-bold text-[#374151]">{sentWhenLabel},</span>
+                <span className="truncate text-[15px] text-stone-500">due {dueDate}</span>
               </div>
               {termsLabel && (
                 <span className="flex flex-none items-center gap-1.5 text-[12.5px] font-bold text-[#aab2bd]">
@@ -1105,7 +1102,7 @@ function DetailPanel({ inv, month, onCompose }: {
               read as another thing the app was telling you. */}
           <div className="mt-2 flex items-center justify-center gap-1.5 text-[12.5px] text-stone-400">
             <Lock size={11} /> Invoice will be emailed as a PDF attachment
-            <span className="text-stone-300">·</span>
+            <span aria-hidden="true" className="h-3 w-px bg-stone-300" />
             <button
               onClick={saveDraft}
               disabled={savingDraft}
@@ -1131,7 +1128,7 @@ function DetailPanel({ inv, month, onCompose }: {
         }
         subject={
           loadComposeDraft(inv.candidateId)?.subject
-          || `Invoice from The Clean Freaks · ${formatMonthLabel(month)}`
+          || `Invoice from The Clean Freaks, ${formatMonthLabel(month)}`
         }
         clientName={inv.clientName}
         payMethodLabel={

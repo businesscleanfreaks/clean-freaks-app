@@ -132,7 +132,7 @@ export function CleanerProfile({ cleanerId }: { cleanerId: string }) {
       ]),
       ...oneOffs.map(o => [
         o.clientName,
-        `One-off · ${shortDate(o.date)}${o.note ? ` · ${o.note}` : ""}`,
+        `One-off, ${shortDate(o.date)}${o.note ? `, ${o.note}` : ""}`,
         o.amount.toFixed(2),
         o.paid ? "Paid" : "Owe now",
       ]),
@@ -210,8 +210,7 @@ export function CleanerProfile({ cleanerId }: { cleanerId: string }) {
             <span className="rounded-full bg-[#eaf5ee] px-2.5 py-0.5 text-[11px] font-bold text-[#2f6b47]">
               Cleaner
             </span>
-            <span>{accounts.length} recurring account{accounts.length === 1 ? "" : "s"}</span>
-            <span>· Since {since}</span>
+            <span>{accounts.length} recurring account{accounts.length === 1 ? "" : "s"}, since {since}</span>
           </div>
         </div>
 

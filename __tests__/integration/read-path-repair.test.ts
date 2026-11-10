@@ -118,7 +118,7 @@ describe('work that money depends on is never touched', () => {
     expect(after.startTime).toBeNull()
   })
 
-  it('leaves a cancelled clean alone · it is a record, not a plan', async () => {
+  it('leaves a cancelled clean alone, it is a record, not a plan', async () => {
     const { job } = await seed({ status: 'CANCELLED' })
     await readAPage()
 

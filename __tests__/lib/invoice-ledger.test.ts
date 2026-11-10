@@ -54,9 +54,9 @@ describe('ledger status derivation', () => {
     expect(r.daysLate).toBe(0)
   })
 
-  it('builds the paid-via subtext with · separators and no em dash', () => {
+  it('builds the paid-via subtext with, separators and no em dash', () => {
     const r = row({ id: '1', status: 'PAID', paymentMethod: 'ZELLE', paymentReference: 'GEORGIA LAWRENCE' })
-    expect(r.subtext).toBe('Paid via Zelle · from “GEORGIA LAWRENCE”')
+    expect(r.subtext).toBe('Paid via Zelle, from “GEORGIA LAWRENCE”')
     expect(r.subtext).not.toMatch(/—/)
   })
 
@@ -98,7 +98,7 @@ describe('clearing (a sub-state of Sent: Unpaid, never its own tab)', () => {
 
 describe('track only', () => {
   it('explains that no invoice is emailed', () => {
-    expect(row({ id: '1', status: 'DRAFT', trackOnly: true }).subtext).toBe('Track only · client pays on their own')
+    expect(row({ id: '1', status: 'DRAFT', trackOnly: true }).subtext).toBe('Track only, client pays on their own')
   })
 
   it('does not override the paid-via line once the money is in', () => {
@@ -191,7 +191,7 @@ describe("billed externally (Josh 2026-08-25)", () => {
     expect(toLedgerRow(base, NOW).ledgerStatus).toBe("To send")
   })
 
-  it("is not called paid · being invoiced is not being paid", () => {
+  it("is not called paid, being invoiced is not being paid", () => {
     const row = toLedgerRow({ ...base, externallyBilledAt: "2026-08-19T19:00:00Z" }, NOW)
     expect(row.ledgerStatus).not.toBe("Sent: Paid")
   })
@@ -214,10 +214,10 @@ describe("billed externally (Josh 2026-08-25)", () => {
       { ...base, externallyBilledAt: "2026-08-19T19:00:00Z", externallyBilledNote: "QuickBooks #4471" },
       NOW,
     )
-    expect(row.subtext).toBe("Billed outside the app on Aug 19 · QuickBooks #4471")
+    expect(row.subtext).toBe("Billed outside the app on Aug 19, QuickBooks #4471")
   })
 
-  it("never reads as overdue · nothing is owed through the app", () => {
+  it("never reads as overdue, nothing is owed through the app", () => {
     const row = toLedgerRow(
       { ...base, dateDue: "2026-07-01", externallyBilledAt: "2026-08-19T19:00:00Z" },
       NOW,

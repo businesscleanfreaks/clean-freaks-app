@@ -271,7 +271,7 @@ export function DashboardClient() {
           <div className="mt-4 grid items-start gap-5 min-[1180px]:grid-cols-[minmax(0,1fr)_340px] min-[1500px]:grid-cols-[minmax(0,1fr)_370px]">
             <main className="min-w-0">
               <div className="mb-2 flex items-center justify-between gap-4">
-                <h2 className="text-[11px] font-extrabold uppercase text-stone-500">Recurring monthly · projected</h2>
+                <h2 className="text-[11px] font-extrabold uppercase text-stone-500">Recurring monthly, projected</h2>
                 <button type="button" onClick={() => setProjectedOpen(true)} className="inline-flex items-center gap-1.5 text-[12px] font-bold text-stone-500 hover:text-stone-900">
                   <Pencil size={13} /> Projected expenses
                 </button>
@@ -285,7 +285,7 @@ export function DashboardClient() {
                   <MetricCard label="Net margin" value={`${projectedMargin.toFixed(1)}%`} />
                   <MetricCard label="Revenue" value={formatCurrency(totals.avgRevenue)} />
                   <MetricCard label="Gross profit" value={formatCurrency(totals.avgProfit)} sub="after cleaner pay" />
-                  <MetricCard label="Clients" value={String(rows.length)} sub={`${billingCounts.flat} flat · ${billingCounts.perClean} per clean`} />
+                  <MetricCard label="Clients" value={String(rows.length)} sub={`${billingCounts.flat} flat, ${billingCounts.perClean} per clean`} />
                 </div>
               )}
 

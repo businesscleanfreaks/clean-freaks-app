@@ -152,7 +152,7 @@ export function BillingScheduleSheet({ open, onClose }: { open: boolean; onClose
                 <span>Terms</span>
                 <span>How they pay</span>
                 <span>How we bill</span>
-                <span title="A flat consumables charge on every invoice · on/off anytime · applies to invoices not sent yet, sent ones never change">
+                <span title="A flat consumables charge on every invoice. Turn it on or off anytime. It applies to invoices not sent yet; sent ones never change">
                   Consumables
                 </span>
               </div>

@@ -79,7 +79,7 @@ const send = (id: string, isTest: boolean) =>
       body: JSON.stringify({
         to: ['billing@client.test'],
         cc: 'owner@client.test',
-        subject: 'Invoice · A&B Development · October 2026',
+        subject: 'Invoice, A&B Development, October 2026',
         message: 'Thanks',
         isTest,
       }),

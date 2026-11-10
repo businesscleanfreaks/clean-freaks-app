@@ -7,7 +7,7 @@ describe("invoiceCandidateKey", () => {
       .toBe(invoiceCandidateKey("2026-08", ["loc-a", "loc-b"]))
   })
 
-  it("collapses duplicates · many cleans at one location is still one location", () => {
+  it("collapses duplicates, many cleans at one location is still one location", () => {
     expect(invoiceCandidateKey("2026-08", ["loc-a", "loc-a", "loc-a"])).toBe("2026-08|loc-a")
   })
 
@@ -83,7 +83,7 @@ describe("periodFromWorkDates", () => {
     ])).toBe("2026-08")
   })
 
-  it("says nothing when the lines span months · that is a judgement, not an inference", () => {
+  it("says nothing when the lines span months, that is a judgement, not an inference", () => {
     expect(periodFromWorkDates([
       new Date(Date.UTC(2026, 7, 26, 12)),
       new Date(Date.UTC(2026, 8, 2, 12)),

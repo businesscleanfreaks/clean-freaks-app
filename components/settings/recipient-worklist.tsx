@@ -91,7 +91,7 @@ export function RecipientWorklist() {
                   <>
                     <Mail size={12} className="flex-none text-[#98a2b3]" />
                     <span className="truncate">
-                      {row.effectiveContactName ? `${row.effectiveContactName} · ` : ""}
+                      {row.effectiveContactName ? `${row.effectiveContactName}, ` : ""}
                       {row.effectiveEmail}
                     </span>
                   </>

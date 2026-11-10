@@ -29,7 +29,7 @@ describe("parseColOrder", () => {
       .toEqual(["due", "client", "type", "amount", "status"])
   })
 
-  it("falls back when a column is missing · never render a table short a column", () => {
+  it("falls back when a column is missing, never render a table short a column", () => {
     expect(parseColOrder('["client","type","amount","status"]')).toEqual(DEFAULT_COL_ORDER)
   })
 

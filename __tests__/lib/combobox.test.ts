@@ -41,7 +41,7 @@ describe("shouldShowOptions", () => {
     expect(shouldShowOptions(PAY_METHOD_OPTIONS, "Z")).toBe(true)
   })
 
-  it("closes once nothing matches · the typed text stands as custom", () => {
+  it("closes once nothing matches, the typed text stands as custom", () => {
     expect(shouldShowOptions(PAY_METHOD_OPTIONS, "Venmo")).toBe(false)
   })
 

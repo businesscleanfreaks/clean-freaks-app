@@ -31,7 +31,7 @@ beforeEach(() => {
 describe("practice invoices", () => {
   it("go only to the practice address, never to the client or their CC", async () => {
     const result = await sendTestEmail({
-      subject: "Invoice · A&B Development · October 2026",
+      subject: "Invoice, A&B Development, October 2026",
       html: "<p>Your invoice</p>",
       wouldGoTo: { to: ["billing@client.test"], cc: ["owner@client.test", "accounts@client.test"] },
     })
@@ -61,14 +61,14 @@ describe("practice invoices", () => {
   it("show who the real email would go to, at the top of the copy", () => {
     const message = practiceMessage(
       {
-        subject: "Invoice · Burbank Dance Academy",
+        subject: "Invoice, Burbank Dance Academy",
         html: "<p>Your invoice</p>",
         wouldGoTo: { to: ["info@client.test"], cc: ["a&b@client.test"] },
       },
       "josh@example.test",
     )
 
-    expect(message.subject).toBe("[Practice] Invoice · Burbank Dance Academy")
+    expect(message.subject).toBe("[Practice] Invoice, Burbank Dance Academy")
     expect(message.html).toContain("Practice copy, sent only to you.")
     expect(message.html).toContain("info@client.test")
     expect(message.html).toContain("CC: a&amp;b@client.test")

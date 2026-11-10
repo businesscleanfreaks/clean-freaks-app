@@ -83,10 +83,10 @@ export function GlobalSearch() {
       allItems.push({ type: "subcontractor", id: s.id, label: s.name, sub: s.phone || "Cleaner", href: `/payables` })
     })
     results.locations.forEach(l => {
-      allItems.push({ type: "location", id: l.id, label: l.name, sub: `${l.client.name} · ${l.address}`, href: `/clients/${l.client.id}` })
+      allItems.push({ type: "location", id: l.id, label: l.name, sub: `${l.client.name}, ${l.address}`, href: `/clients/${l.client.id}` })
     })
     results.invoices.forEach(inv => {
-      allItems.push({ type: "invoice", id: inv.id, label: inv.invoiceNumber, sub: `${inv.client.name} · $${inv.totalAmount.toFixed(2)} · ${inv.status}`, href: `/invoices/${inv.id}` })
+      allItems.push({ type: "invoice", id: inv.id, label: inv.invoiceNumber, sub: `${inv.client.name}, $${inv.totalAmount.toFixed(2)}, ${inv.status}`, href: `/invoices/${inv.id}` })
     })
   }
 
@@ -231,7 +231,7 @@ export function GlobalSearch() {
                           <MapPin className="w-4 h-4 text-amber-600 flex-shrink-0" />
                           <div className="min-w-0 flex-1">
                             <p className="text-sm font-medium text-gray-900 truncate">{l.name}</p>
-                            <p className="text-xs text-gray-400 truncate">{l.client.name} · {l.address}</p>
+                            <p className="text-xs text-gray-400 truncate">{l.client.name}, {l.address}</p>
                           </div>
                         </button>
                       )
@@ -254,7 +254,7 @@ export function GlobalSearch() {
                           <FileText className="w-4 h-4 text-blue-600 flex-shrink-0" />
                           <div className="min-w-0 flex-1">
                             <p className="text-sm font-medium text-gray-900 truncate">{inv.invoiceNumber}</p>
-                            <p className="text-xs text-gray-400 truncate">{inv.client.name} · ${inv.totalAmount.toFixed(2)} · {inv.status}</p>
+                            <p className="text-xs text-gray-400 truncate">{inv.client.name}, ${inv.totalAmount.toFixed(2)}, {inv.status}</p>
                           </div>
                         </button>
                       )

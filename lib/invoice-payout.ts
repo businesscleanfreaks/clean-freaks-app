@@ -76,10 +76,10 @@ export function buildPayoutSummary(input: PayoutInput): PayoutSummary | null {
       state: "ready",
       cleanerLabel,
       amount,
-      title: `${cleanerLabel} · ready to pay`,
+      title: `${cleanerLabel}, ready to pay`,
       sub: overdue && invoiceStatus !== "PAID"
-        ? "Client is late · pay anyway so they don't wait"
-        : "Client paid · settle now",
+        ? "Client is late, pay anyway so they don't wait"
+        : "Client paid, settle now",
       actionable: true,
     }
   }

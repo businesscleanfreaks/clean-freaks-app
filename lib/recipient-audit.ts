@@ -48,10 +48,10 @@ export function auditRecipient(client: RecipientAuditClient): RecipientAuditRow 
     note = "Invoice recipient set."
   } else if (comms) {
     state = "fallback"
-    note = "No invoice recipient · invoices go to the general contact."
+    note = "No invoice recipient, invoices go to the general contact."
   } else {
     state = "missing"
-    note = "No email on file at all · invoices cannot be sent."
+    note = "No email on file at all, invoices cannot be sent."
   }
 
   return {

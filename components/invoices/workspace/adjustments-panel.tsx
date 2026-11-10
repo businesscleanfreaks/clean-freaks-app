@@ -151,7 +151,7 @@ export function AdjustmentsPanel({
                 <span className="block truncate text-[15px] font-semibold text-stone-800">{a.label}</span>
                 <span className="block text-[12.5px] text-stone-400">
                   {MODE_LABELS[a.mode as AdjustmentMode] ?? a.mode}
-                  {a.serviceDay ? ` · day ${a.serviceDay}` : ""}
+                  {a.serviceDay ? `, day ${a.serviceDay}` : ""}
                 </span>
               </span>
               <span className={`flex-none text-[15px] font-bold tabular-nums ${a.amount < 0 ? "text-[#15793f]" : "text-stone-800"}`}>
@@ -160,7 +160,7 @@ export function AdjustmentsPanel({
               <button
                 type="button"
                 onClick={() => setApproved(a, !a.approved)}
-                title={a.approved ? "Approved · click to undo" : "Approve this adjustment"}
+                title={a.approved ? "Approved, click to undo" : "Approve this adjustment"}
                 className={`flex-none rounded-md px-2 py-1 text-[12.5px] font-bold transition-colors ${
                   a.approved
                     ? "bg-[#eaf5ee] text-[#15793f]"
@@ -259,7 +259,7 @@ export function AdjustmentsPanel({
           <input
             value={label}
             onChange={e => setLabel(e.target.value)}
-            placeholder={isCharge(mode) ? "e.g. Consumables · paper towels, liners" : "e.g. Courtesy credit · June"}
+            placeholder={isCharge(mode) ? "e.g. Consumables, paper towels, liners" : "e.g. Courtesy credit, June"}
             className="mt-2 w-full rounded-md border border-stone-300 px-2.5 py-1.5 text-[15px] outline-none focus:border-indigo-500"
           />
 

@@ -63,7 +63,7 @@ describe('resolveDueDate', () => {
       .toBe('2026-07-31')
   })
 
-  it('honours DUE_ON_RECEIPT on the client · zero days is a real term, not a missing one', () => {
+  it('honours DUE_ON_RECEIPT on the client, zero days is a real term, not a missing one', () => {
     expect(iso(resolveDueDate({ paymentTerms: 'DUE_ON_RECEIPT', propertyType: 'COMMERCIAL' }, from, defaults)))
       .toBe('2026-07-24')
   })

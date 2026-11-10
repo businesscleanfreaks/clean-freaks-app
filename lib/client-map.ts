@@ -51,7 +51,7 @@ export function placeOnMap<C extends MappableClient>(clients: readonly C[]): {
         continue
       }
       const site = location.name.trim()
-      const label = several && site && site !== client.name ? `${client.name} · ${site}` : client.name
+      const label = several && site && site !== client.name ? `${client.name}, ${site}` : client.name
       pins.push({ client, location, lat: location.latitude, lng: location.longitude, label })
     }
   }

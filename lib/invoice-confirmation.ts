@@ -34,7 +34,7 @@ export function confirmationText(list: Adjustment[]): string {
     const label = (a.label || "change").toLowerCase()
     const day = a.serviceDay ? ` on day ${a.serviceDay}` : ""
     const verb = a.amount < 0 ? "credit of" : "charge of"
-    return `I confirm the ${label}${day} · ${verb} ${money(a.amount)} is correct.`
+    return `I confirm the ${label}${day}, ${verb} ${money(a.amount)} is correct.`
   }
   return `I confirm the ${list.length} changes above are correct.`
 }

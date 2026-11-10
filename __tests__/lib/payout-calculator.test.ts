@@ -118,7 +118,7 @@ describe('cleaner payout — cancelled cleans (Josh 2026-08-24)', () => {
     expect(buildSubcontractorPayLedger(jobs).totalOwed).toBe(100) // 80 + 20
   })
 
-  it('ignores add-ons on a cancelled clean · they did not happen either', () => {
+  it('ignores add-ons on a cancelled clean, they did not happen either', () => {
     const jobs = [perClean({
       id: 'a',
       status: 'CANCELLED',

@@ -189,7 +189,7 @@ const monthJobs = (where: { scheduleId?: string; clientId?: string }) =>
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('1 · flat-rate month invoiced through the workspace', () => {
+describe('1, flat-rate month invoiced through the workspace', () => {
   // Business impact: after invoicing a flat-rate client, the workspace still
   // lists the whole month as "Not sent" and ready to bill again, next to the draft.
   it('is reserved: one DRAFT row, nothing left to bill, and the cleans are marked invoiced', async () => {
@@ -236,7 +236,7 @@ describe('1 · flat-rate month invoiced through the workspace', () => {
   })
 })
 
-describe('2 · editing a schedule while a draft covers the month', () => {
+describe('2, editing a schedule while a draft covers the month', () => {
   // Business impact: a harmless schedule edit (start time) deletes the client's
   // draft invoice, and the cleans it covered disappear from billing for good.
   it('keeps every clean from the deleted draft billable (or keeps the draft)', async () => {
@@ -286,7 +286,7 @@ describe('2 · editing a schedule while a draft covers the month', () => {
   })
 })
 
-describe('3 · add-on added to a clean that is already on a draft', () => {
+describe('3, add-on added to a clean that is already on a draft', () => {
   // Business impact: the cleaner is paid for the add-on but the client is never
   // billed for it · the draft does not change and no candidate row offers it.
   it('bills the add-on to the client, as payables pays it to the cleaner', async () => {
@@ -337,7 +337,7 @@ describe('3 · add-on added to a clean that is already on a draft', () => {
   })
 })
 
-describe('4 · recurring add-on on a per-clean schedule', () => {
+describe('4, recurring add-on on a per-clean schedule', () => {
   // Business impact: the dashboard counts a monthly add-on as revenue, but the
   // invoice for that month never charges the client for it.
   it('is billed on the month\'s invoice, matching the dashboard\'s revenue', async () => {

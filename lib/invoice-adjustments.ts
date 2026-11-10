@@ -113,7 +113,7 @@ export function sendBlockedReason(list: Adjustment[]): string | null {
 
 /** Default label when the operator leaves it blank. */
 export function defaultLabel(mode: string, serviceDay: number | null): string {
-  const day = serviceDay ? ` · day ${serviceDay}` : ""
+  const day = serviceDay ? `, day ${serviceDay}` : ""
   switch (mode) {
     case "PCT_OFF": return `Discount${day}`
     case "COMP": return `Comped clean${day}`

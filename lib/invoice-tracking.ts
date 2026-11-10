@@ -105,7 +105,7 @@ export function buildTimeline(invoice: TrackedInvoice, now: Date = new Date()): 
           state: "clearing",
           lineDone: false,
         }
-      : { key: "paid", label: "Paid", sub: "·", state: "pending", lineDone: false }
+      : { key: "paid", label: "Paid", sub: "Not yet", state: "pending", lineDone: false }
 
   return [step1, step2, step3]
 }
@@ -131,9 +131,9 @@ export interface ReminderStage {
 
 /** Defaults from the mockup. The billing schedule will let Josh edit 1 and 2. */
 export const REMINDER_TEMPLATES = {
-  s1: "Hi · just a friendly note that invoice #NUM for AMT was due DUE. Let us know if you need anything to process it. Thank you!",
-  s2: "Hi · following up on invoice #NUM for AMT, now DAYS days past due. Could you confirm when payment will go out? Happy to resend the invoice if it got lost.",
-  s3: "Two written reminders have gone unanswered on invoice #NUM (AMT, DAYS days past due). Emails have stopped working · call the account contact and log what they say.",
+  s1: "Hi, just a friendly note that invoice #NUM for AMT was due DUE. Let us know if you need anything to process it. Thank you!",
+  s2: "Hi, following up on invoice #NUM for AMT, now DAYS days past due. Could you confirm when payment will go out? Happy to resend the invoice if it got lost.",
+  s3: "Two written reminders have gone unanswered on invoice #NUM (AMT, DAYS days past due). Emails have stopped working, call the account contact and log what they say.",
 }
 
 export interface ReminderVars {
@@ -170,7 +170,7 @@ export function reminderStage(
   if (days < 14) {
     return { stage: 2, label: "Second reminder ready", title: "Second reminder ready", tone: "firm", isCall: false, body: t.s2 }
   }
-  return { stage: 3, label: "Call them · reminders exhausted", title: "Time for a phone call", tone: "call", isCall: true, body: t.s3 }
+  return { stage: 3, label: "Call them, reminders exhausted", title: "Time for a phone call", tone: "call", isCall: true, body: t.s3 }
 }
 
 /** Reminders reply into the original thread, so the subject gains one "Re: ". */

@@ -87,7 +87,7 @@ export function ProfileAccounts({ accounts, period, singleMonth = true, emptyPhr
         <span className="text-[14px] font-extrabold">Accounts</span>
         <span className="text-[12px] font-semibold text-[#9a9fa4]">
           {accounts.length} account{accounts.length === 1 ? "" : "s"}
-          {monthly > 0 && ` · ${formatCurrency(monthly)} /mo`}
+          {monthly > 0 && `, ${formatCurrency(monthly)} /mo`}
         </span>
       </button>
 
@@ -118,7 +118,7 @@ export function ProfileAccounts({ accounts, period, singleMonth = true, emptyPhr
                 <span className="block truncate text-[13.5px] font-bold">{a.clientName}</span>
                 <span className="block truncate text-[11px] text-[#9a9fa4]">
                   {residential ? "Residential" : "Commercial"}
-                  {a.locationName && a.locationName !== a.clientName ? ` · ${a.locationName}` : ""}
+                  {a.locationName && a.locationName !== a.clientName ? `, ${a.locationName}` : ""}
                 </span>
               </span>
               <span className="w-[92px] flex-none text-[12px] text-[#6b6f73]">
@@ -183,7 +183,7 @@ export function ProfileAccounts({ accounts, period, singleMonth = true, emptyPhr
                       return (
                         <span
                           key={day}
-                          title={visit ? `${dayLabel(visit.date)} · ${visit.status.toLowerCase()}` : undefined}
+                          title={visit ? `${dayLabel(visit.date)}, ${visit.status.toLowerCase()}` : undefined}
                           className="grid h-6 place-items-center rounded-[6px] text-[10.5px] font-semibold tabular-nums"
                           style={
                             done

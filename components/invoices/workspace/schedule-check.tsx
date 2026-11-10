@@ -211,7 +211,7 @@ export function ScheduleCheck({
           <button
             type="button"
             onClick={() => router.push(`/calendar?clientId=${clientId}&view=month&month=${month}`)}
-            title={`Something wrong? Fix the schedule on the calendar · this invoice recomputes from it`}
+            title={`Something wrong? Fix the schedule on the calendar. This invoice recomputes from it`}
             className="whitespace-nowrap text-[12.5px] font-bold text-[#15793f] transition-opacity hover:opacity-80"
           >
             Open in Calendar →
@@ -277,7 +277,7 @@ export function ScheduleCheck({
               : "empty"
             const st = cellStyle(mark)
             const label = entry
-              ? `${new Date(y, m - 1, day).toLocaleDateString("en-US", { month: "short", day: "numeric" })} · open this day on the calendar to correct it`
+              ? `${new Date(y, m - 1, day).toLocaleDateString("en-US", { month: "short", day: "numeric" })}, open this day on the calendar to correct it`
               : undefined
             return (
               <div
@@ -342,7 +342,7 @@ export function ScheduleCheck({
                       title={
                         row.billed
                           ? "Put this clean back to cancelled"
-                          : "This clean did happen · bill it and credit the cleaner"
+                          : "This clean did happen, bill it and credit the cleaner"
                       }
                       className="inline-flex flex-none items-center gap-1 rounded-md border px-2 py-1 text-[12px] font-semibold transition-colors disabled:opacity-50"
                       style={

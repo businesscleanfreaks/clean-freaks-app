@@ -40,6 +40,6 @@ export function applyLargePayoutHold(input: ThresholdInput): ThresholdResult {
   if (input.clientHasPaid) return { held: false }
   return {
     held: true,
-    reason: `Over $${LARGE_PAYOUT_THRESHOLD.toLocaleString()} · waiting on the client to pay`,
+    reason: `Over $${LARGE_PAYOUT_THRESHOLD.toLocaleString()}, waiting on the client to pay`,
   }
 }

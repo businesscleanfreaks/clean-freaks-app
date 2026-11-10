@@ -338,7 +338,7 @@ export async function GET(request: Request) {
       if (billingStartDate && a.job?.date && a.job.date < billingStartDate) continue
       const client = a.job?.location.client || a.schedule?.location.client || null
       const clientId = client?.id || 'unassigned'
-      const clientName = client?.name ? `${client.name} · add-ons` : 'Add-ons performed'
+      const clientName = client?.name ? `${client.name}, add-ons` : 'Add-ons performed'
       const byClient = addOnsBySub.get(performer) || new Map()
       const e = byClient.get(clientId) || { clientName, propertyType: client?.propertyType || null, owed: 0, ids: [] as string[], cleans: [] as Array<{ date: string; amount: number }> }
       e.owed += a.subcontractorRate
@@ -442,7 +442,7 @@ export async function GET(request: Request) {
             const owed = e.addOns.reduce((sum, addOn) => sum + addOn.subcontractorRate, 0)
             rows.push({
               id: `${v.id}:${clientId}:addons`,
-              clientName: e.jobs.length > 0 ? `${e.clientName} · add-ons` : e.clientName,
+              clientName: e.jobs.length > 0 ? `${e.clientName}, add-ons` : e.clientName,
               owed,
               safeOwed: owed,
               waitingOwed: 0,
@@ -467,12 +467,12 @@ export async function GET(request: Request) {
             const owed = e.jobs.reduce((sum, job) => sum + job.subcontractorRate, 0)
             rows.push({
               id: `${v.id}:${clientId}:jobs`,
-              clientName: e.addOns.length > 0 ? `${e.clientName} · one-off jobs` : e.clientName,
+              clientName: e.addOns.length > 0 ? `${e.clientName}, one-off jobs` : e.clientName,
               owed,
               safeOwed: owed,
               waitingOwed: 0,
               status: 'safe' as AccountStatus,
-              reason: 'Vendor-performed one-off job · ready to pay',
+              reason: 'Vendor-performed one-off job, ready to pay',
               payType: 'PER_CLEAN',
               itemKind: 'job',
               payableItemIds: e.jobs.map((job) => job.id),

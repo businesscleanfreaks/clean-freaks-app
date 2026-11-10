@@ -127,5 +127,5 @@ export function checkInvoiceGate(
 
 /** "Bigco Offices · 2026-09" and so on, for the refusal. */
 export function describeGaps(gaps: readonly InvoiceGap[]): string {
-  return gaps.map(gap => `${gap.locationName} · ${gap.period}`).join(", ")
+  return gaps.map(gap => `${gap.locationName}, ${gap.period}`).join(", ")
 }

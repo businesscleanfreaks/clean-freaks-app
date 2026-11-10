@@ -133,7 +133,7 @@ export function PhotoPicker({
 
   return (
     <Modal
-      title={isClient ? "Client photo" : `Photo · ${target.name}`}
+      title={isClient ? "Client photo" : `Photo: ${target.name}`}
       onClose={onClose}
       width={460}
       footer={

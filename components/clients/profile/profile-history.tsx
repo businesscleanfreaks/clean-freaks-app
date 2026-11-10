@@ -108,7 +108,7 @@ export function HistoryTab({ clientId }: { clientId: string }) {
                           <span style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: "0.04em", textTransform: "uppercase", padding: "2px 7px", borderRadius: 5, flex: "none", background: t.bg, color: t.fg }}>{t.label}</span>
                           <div style={{ flex: 1, minWidth: 0, fontSize: 13 }}>
                             <span style={{ fontWeight: 600 }}>{e.title}</span>
-                            <span style={{ color: C.muted }}> {e.sub}</span>
+                            <span style={{ color: C.muted }}>{e.sub}</span>
                           </div>
                         </div>
                       )
@@ -124,7 +124,7 @@ export function HistoryTab({ clientId }: { clientId: string }) {
                       <div key={g.name} style={{ padding: "8px 0 4px" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 800, letterSpacing: "0.04em", textTransform: "uppercase", color: C.muted, paddingBottom: 4 }}>
                           <span style={{ width: 7, height: 7, borderRadius: "50%", background: cleanerHex(g.name) }} />
-                          {g.name} · {g.done} done
+                          {g.name}, {g.done} done
                         </div>
                         {g.rows.map(v => {
                           const s = VISIT_STYLE[v.status]

@@ -58,7 +58,7 @@ describe("tallyAccountInvoices", () => {
 })
 
 describe("tallyCleanerInvoices", () => {
-  it("counts one per commercial account · Celeste's 7 accounts are 7 invoices", () => {
+  it("counts one per commercial account, Celeste's 7 accounts are 7 invoices", () => {
     const accounts = Array.from({ length: 7 }, (_, i) => acct({ id: `L${i}` }))
     expect(tallyCleanerInvoices(accounts, true)).toMatchObject({ expected: 7, received: 0 })
   })
@@ -99,7 +99,7 @@ describe("isUnlocked", () => {
     expect(isUnlocked(a, 3, period, new Date("2026-08-03T00:00:00"))).toBe(true)
   })
 
-  it("pays on the day whether or not the client has paid · 'no matter what'", () => {
+  it("pays on the day whether or not the client has paid, 'no matter what'", () => {
     const a = acct({ clientHasPaid: false })
     expect(isUnlocked(a, 3, period, new Date("2026-08-03T09:00:00"))).toBe(true)
   })
@@ -209,7 +209,7 @@ describe("dueLabel", () => {
     expect(d.weight).toBe(800)
   })
 
-  it("ignores the time of day · 11pm on the due date is still due today", () => {
+  it("ignores the time of day, 11pm on the due date is still due today", () => {
     expect(dueLabel(period, 3, new Date("2026-08-03T23:59:00")).label).toBe("due today")
   })
 
@@ -285,7 +285,7 @@ describe("accountOwed", () => {
   })
 })
 
-describe("accountOwed · add-ons", () => {
+describe("accountOwed, add-ons", () => {
   const clean = (id: string, over: Record<string, unknown> = {}) => ({
     id, paid: false, rate: 75, scheduleId: "s1", ...over,
   })
@@ -299,7 +299,7 @@ describe("accountOwed · add-ons", () => {
     expect(accountOwed([clean("a", { addOnRate: 50 })], "PER_CLEAN", 0)).toBe(125)
   })
 
-  it("does not pay add-ons on a cancelled clean · it did not happen", () => {
+  it("does not pay add-ons on a cancelled clean, it did not happen", () => {
     const items = [clean("a", { cancelled: true, cancellationFee: 20, addOnRate: 50 })]
     expect(accountOwed(items, "PER_CLEAN", 0)).toBe(20)
   })

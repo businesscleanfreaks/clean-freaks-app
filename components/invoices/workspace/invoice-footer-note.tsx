@@ -72,7 +72,7 @@ export function InvoiceFooterAndNote({ clientId, invoiceId, initialNote }: {
       }
       mutateSections(await res.json(), false)
       setEditing(null)
-      showSuccess(`Saved · updated for every client who pays by ${methodLabel}`)
+      showSuccess(`Saved, updated for every client who pays by ${methodLabel}`)
     } catch {
       showError("Could not save the payment instructions")
     } finally {
@@ -96,7 +96,7 @@ export function InvoiceFooterAndNote({ clientId, invoiceId, initialNote }: {
         showError(err?.error || "Could not save the note")
         return
       }
-      showSuccess(note.trim() ? "Note saved · prints on the invoice" : "Note removed")
+      showSuccess(note.trim() ? "Note saved, prints on the invoice" : "Note removed")
     } catch {
       showError("Could not save the note")
     } finally {
@@ -113,7 +113,7 @@ export function InvoiceFooterAndNote({ clientId, invoiceId, initialNote }: {
           <div className="mb-1.5 flex items-baseline justify-between gap-2.5">
             <div className="text-[12.5px] font-bold text-[#5b6470]">
               Client Payment Instructions{" "}
-              <span className="font-medium text-[#9aa3af]">· printed at the bottom of the invoice</span>
+              <span className="font-medium text-[#9aa3af]">(printed at the bottom of the invoice)</span>
             </div>
             {editing === null && canEdit && (
               <button
@@ -184,7 +184,7 @@ export function InvoiceFooterAndNote({ clientId, invoiceId, initialNote }: {
           className="mt-2 flex items-center gap-[7px] px-0.5"
         >
           <span className="text-[12.5px] font-bold text-[#5b6470]">+ Add a note</span>
-          <span className="text-[12.5px] text-[#9aa3af]">optional · shows on the invoice</span>
+          <span className="text-[12.5px] text-[#9aa3af]">optional, shows on the invoice</span>
         </button>
       ) : (
         <div

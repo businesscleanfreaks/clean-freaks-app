@@ -139,10 +139,10 @@ export function BillingSections({ clientCounts }: {
       <Section
         title="One-time job defaults"
         hint="When the invoice drafts & how long the client has to pay"
-        blurb="When a one-time job is done, its invoice drafts itself. Set here when that draft appears and how long the client has to pay · you can still change either on any single job."
+        blurb="When a one-time job is done, its invoice drafts itself. Set here when that draft appears and how long the client has to pay, you can still change either on any single job."
         open={openSection === "oneTimeJobDefaults"}
         onToggle={() => toggle("oneTimeJobDefaults")}
-        onSave={() => save("oneTimeJobDefaults", "One-time job defaults saved · apply to every new job")}
+        onSave={() => save("oneTimeJobDefaults", "One-time job defaults saved, apply to every new job")}
         saving={saving === "oneTimeJobDefaults"}
       >
         {ONE_TIME_JOB_KINDS.map(({ key, label }, i) => {
@@ -157,8 +157,8 @@ export function BillingSections({ clientCounts }: {
                 <span className="block text-[13px] font-semibold text-[#344054]">{label}</span>
                 <span className="mt-px block text-[10.5px] text-[#98a2b3]">
                   {applies !== null
-                    ? `Applies to ${applies} client${applies === 1 ? "" : "s"} · set on the booking form`
-                    : "Any client · picked per job"}
+                    ? `Applies to ${applies} client${applies === 1 ? "" : "s"}, set on the booking form`
+                    : "Any client, picked per job"}
                 </span>
               </span>
               <select
@@ -199,7 +199,7 @@ export function BillingSections({ clientCounts }: {
         blurb="Edit once, applies to every invoice going forward. Change a client's method in the list below and their footer follows."
         open={openSection === "invoiceFooterTemplates"}
         onToggle={() => toggle("invoiceFooterTemplates")}
-        onSave={() => save("invoiceFooterTemplates", "Invoice footers saved · used on every invoice from now on")}
+        onSave={() => save("invoiceFooterTemplates", "Invoice footers saved, used on every invoice from now on")}
         saving={saving === "invoiceFooterTemplates"}
       >
         {FOOTER_METHODS.map(method => (
@@ -226,7 +226,7 @@ export function BillingSections({ clientCounts }: {
         blurb="The escalation ladder for late invoices. Reminders send as a reply in the original invoice email thread. Placeholders: #NUM = invoice number, AMT = amount, DUE = due date, DAYS = days late."
         open={openSection === "reminderTemplates"}
         onToggle={() => toggle("reminderTemplates")}
-        onSave={() => save("reminderTemplates", "Reminder templates saved · used for every late invoice")}
+        onSave={() => save("reminderTemplates", "Reminder templates saved, used for every late invoice")}
         saving={saving === "reminderTemplates"}
       >
         {REMINDER_SLOTS.map(slot => (

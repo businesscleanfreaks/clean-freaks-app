@@ -81,7 +81,7 @@ export function scheduleHeadline(s: HeadlineSchedule): string {
     const cadence = every === 1
       ? days.length === 1 ? "Weekly" : `${days.length}x weekly`
       : `Every ${every} weeks`
-    return `${cadence} · ${fullDayList(days)}`
+    return `${cadence}, ${fullDayList(days)}`
   }
   if (s.frequency === "DAILY") return "Daily"
   if (s.frequency === "CUSTOM") return "Custom dates"
@@ -92,8 +92,8 @@ export function scheduleHeadline(s: HeadlineSchedule): string {
     : pattern?.type === "NTH_WEEKDAY"
       ? `${pattern.weeks.map(w => (w === "last" ? "last" : ordinal(w))).join(" & ")} ${FULL_DAYS[pattern.weekday]}`
       : ordinal(start.getUTCDate())
-  if (s.frequency === "MONTHLY") return `Monthly · ${which}`
-  if (s.frequency === "2X_MONTHLY" || s.frequency === "BI_MONTHLY") return `Twice a month · ${which}`
+  if (s.frequency === "MONTHLY") return `Monthly, ${which}`
+  if (s.frequency === "2X_MONTHLY" || s.frequency === "BI_MONTHLY") return `Twice a month, ${which}`
   return s.frequency
 }
 
@@ -195,7 +195,7 @@ export function accessSavePayload(access: Access): { accessInfo: string | null; 
 
 /** "Copy for Cleaner": where, then how to get in, then the notes. */
 export function copyForCleaner(name: string, address: string | null | undefined, access: Access): string {
-  const head = address ? `${name} · ${address}` : name
+  const head = address ? `${name}, ${address}` : name
   return [head, access.gettingIn, access.notes ? `\n${access.notes}` : ""].filter(Boolean).join("\n")
 }
 
@@ -240,7 +240,7 @@ export interface HeaderFigures {
 export function headerFigures(status: ClientListStatus, facts: ClientListFacts, month: MonthMoney): HeaderFigures {
   const muted = "#8a857a"
   const margin = {
-    sub: `${money(month.margin)} margin · cleaners ${money(month.cleaners)}`,
+    sub: `${money(month.margin)} margin, cleaners ${money(month.cleaners)}`,
     subColor: month.margin >= 0 ? "#1f8a5b" : "#b4413a",
   }
   // The Clients list's rule (lib/client-listing.ts): any clean or any money.
@@ -256,10 +256,10 @@ export function headerFigures(status: ClientListStatus, facts: ClientListFacts, 
         ? { label: "This month", value: money(month.client), ...margin }
         : { label: "This month", value: "–", sub: perClean || (facts.lastVisit ? `last ${shortDay(facts.lastVisit)}` : ""), subColor: muted }
     case "trial":
-      return { label: "This month · trial", value: hasMonth ? money(month.client) : "–", ...margin, subColor: "#7c3aed" }
+      return { label: "This month, trial", value: hasMonth ? money(month.client) : "–", ...margin, subColor: "#7c3aed" }
     case "paused":
       return hasMonth
-        ? { label: "This month · paused", value: money(month.client), ...margin }
+        ? { label: "This month, paused", value: money(month.client), ...margin }
         : { label: "Paused", value: "–", sub: pausedWas(facts) ?? "", subColor: muted }
     default:
       return hasMonth
@@ -285,12 +285,12 @@ export function descriptorLine(
   const cadence = facts.payType === "FLAT_RATE" ? "Monthly" : facts.scheduleText || "Recurring"
   const parts =
     status === "recurring" ? [cadence, locs, sinceText && `Client since ${sinceText}`]
-    : status === "asneeded" ? [facts.visitRate ? `On-demand · ${money(facts.visitRate)}/clean` : "On-demand", locs, sinceText && `Client since ${sinceText}`]
+    : status === "asneeded" ? [facts.visitRate ? `On-demand, ${money(facts.visitRate)}/clean` : "On-demand", locs, sinceText && `Client since ${sinceText}`]
     : status === "trial" ? ["Trial", locs, sinceText && `Since ${sinceText}`]
-    : status === "paused" ? [`Paused · was ${facts.scheduleText || "recurring"}`, locs, sinceText && `Since ${sinceText}`]
-    : facts.hasAnyVisits ? [`Inactive${facts.lastVisit ? ` · last ${shortDay(facts.lastVisit)}` : ""}`, locs, sinceText && `Since ${sinceText}`]
+    : status === "paused" ? [`Paused, was ${facts.scheduleText || "recurring"}`, locs, sinceText && `Since ${sinceText}`]
+    : facts.hasAnyVisits ? [`Inactive${facts.lastVisit ? `, last ${shortDay(facts.lastVisit)}` : ""}`, locs, sinceText && `Since ${sinceText}`]
     : ["Not scheduled yet", locs, sinceText && `Added ${sinceText}`]
-  return parts.filter(Boolean).join(" · ")
+  return parts.filter(Boolean).join(", ")
 }
 
 // ── Billing answer card ────────────────────────────────────────────────────
@@ -332,7 +332,7 @@ export function billingStatus(
       value: `${money(owed)} ${overdue ? "overdue" : "due"}`,
       sub: open.length === 1
         ? `${oldest.invoiceNumber ?? "Invoice"} sent ${shortDay(oldest.dateSent ?? oldest.dateCreated)}`
-        : `${open.length} invoices open · oldest sent ${shortDay(oldest.dateSent ?? oldest.dateCreated)}`,
+        : `${open.length} invoices open, oldest sent ${shortDay(oldest.dateSent ?? oldest.dateCreated)}`,
       color: overdue ? "#b4413a" : "#b45309",
     }
   }
@@ -342,7 +342,7 @@ export function billingStatus(
   const paid = invoices
     .filter(i => i.status === "PAID")
     .sort((a, b) => toDate(b.datePaid ?? b.dateCreated).getTime() - toDate(a.datePaid ?? a.dateCreated).getTime())[0]
-  const tracked = billingDelivery === "TRACK_ONLY" ? " · pays directly" : ""
+  const tracked = billingDelivery === "TRACK_ONLY" ? ", pays directly" : ""
   if (paid) return { value: "Paid up", sub: `Last paid ${shortDay(paid.datePaid ?? paid.dateCreated)}${tracked}`, color: "#1f9d57" }
   const drafts = invoices.filter(i => i.status === "DRAFT").length
   if (drafts > 0) return { value: "Nothing sent yet", sub: `${drafts} draft${drafts === 1 ? "" : "s"} waiting${tracked}`, color: "#7f8ea3" }

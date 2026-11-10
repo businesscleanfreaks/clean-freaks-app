@@ -76,10 +76,10 @@ export type FooterMethod = (typeof FOOTER_METHODS)[number]
 export type InvoiceFooterTemplates = Record<FooterMethod, string>
 
 export const DEFAULT_FOOTER_TEMPLATES: InvoiceFooterTemplates = {
-  ZELLE: 'Pay by Zelle: admin@thecleanfreaks.co · shows up as "Shiloh Pro Cleaning Services". Thank you!',
-  ACH: "Pay by ACH (1% fee) or card / PayPal / Venmo (3.5% fee) · payment link is in the email. Thank you!",
-  PORTAL: "No payment info printed · this client pays through their own system (Melio, AP portal).",
-  CHECK: "Mail checks to The Clean Freaks · 1240 Abbot Kinney Blvd, Venice, CA 90291. Thank you!",
+  ZELLE: 'Pay by Zelle: admin@thecleanfreaks.co, shows up as "Shiloh Pro Cleaning Services". Thank you!',
+  ACH: "Pay by ACH (1% fee) or card / PayPal / Venmo (3.5% fee), payment link is in the email. Thank you!",
+  PORTAL: "No payment info printed, this client pays through their own system (Melio, AP portal).",
+  CHECK: "Mail checks to The Clean Freaks, 1240 Abbot Kinney Blvd, Venice, CA 90291. Thank you!",
 }
 
 /**

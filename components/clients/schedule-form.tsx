@@ -901,7 +901,7 @@ function ScheduleFormInner({
                     <p className="text-[13px] text-gray-500">No changes yet — adjust the plan below and you&apos;ll see the effect here live.</p>
                   ) : (
                     <p className="text-[13px] leading-snug text-gray-800">
-                      <span className="font-semibold">{changeSummary.parts.join('  ·  ')}</span>
+                      <span className="font-semibold">{changeSummary.parts.join(', ')}</span>
                       {changeSummary.when && <span className="text-gray-500"> — starting {changeSummary.when}</span>}
                     </p>
                   )}

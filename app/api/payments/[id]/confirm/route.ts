@@ -70,7 +70,7 @@ export async function POST(
         receivedAt: match.receivedAt,
         notes: [`${sourceLabel} payment from ${match.senderName}`, mismatchNote(application)]
           .filter(Boolean)
-          .join(' · '),
+          .join(', '),
       })
       if (paid.status === 'ALREADY_PAID') return { conflict: true as const }
       if (paid.status === 'NOT_FOUND') return { notFound: true as const }

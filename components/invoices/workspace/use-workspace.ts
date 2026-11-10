@@ -235,11 +235,11 @@ export function useWorkspace(options: UseWorkspaceOptions = {}) {
     // invoice means checking the schedule.
     const labelOf = (i: WorkspaceInvoice) =>
       i.billingType === "FLAT_RATE"
-        ? "Flat rate · quick checks"
+        ? "Flat rate, quick checks"
         : i.billingType === "PER_CLEAN"
-          ? "Per-clean · check the schedule"
+          ? "Per-clean, check the schedule"
           : "One-time work"
-    const order = ["Flat rate · quick checks", "Per-clean · check the schedule", "One-time work"]
+    const order = ["Flat rate, quick checks", "Per-clean, check the schedule", "One-time work"]
     return order
       .map((label) => {
         const items = filtered

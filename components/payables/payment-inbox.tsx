@@ -190,7 +190,7 @@ Apply it anyway and mark ${inv?.invoiceNumber || "the invoice"} paid in full?`,
                       <option value="">Select an invoice…</option>
                       {openInvoices.map((inv) => (
                         <option key={inv.id} value={inv.id}>
-                          {inv.invoiceNumber} · {inv.clientName} · {formatCurrency(inv.totalAmount)}
+                          {inv.invoiceNumber}, {inv.clientName}, {formatCurrency(inv.totalAmount)}
                           {Math.abs(inv.totalAmount - m.amount) < 0.005 ? "  ✓ exact" : ""}
                         </option>
                       ))}

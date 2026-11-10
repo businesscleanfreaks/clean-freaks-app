@@ -110,7 +110,7 @@ export function heldReason(config: {
   allowRealClientEmails?: boolean
   enableSending?: boolean
 }): string {
-  if (!config.enableSending) return "Sending is paused in Settings · Invoice delivery."
-  if (!config.allowRealClientEmails) return "Real client emails are switched off in Settings · Invoice delivery."
+  if (!config.enableSending) return "Sending is paused in Settings, Invoice delivery."
+  if (!config.allowRealClientEmails) return "Real client emails are switched off in Settings, Invoice delivery."
   return "The email was not sent, so the invoice is still a draft."
 }

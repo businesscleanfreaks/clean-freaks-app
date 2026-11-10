@@ -111,7 +111,7 @@ async function invoiceTheMonth(
   return invoice
 }
 
-describe('B1 · a flat-rate month that has been invoiced', () => {
+describe('B1, a flat-rate month that has been invoiced', () => {
   it('does not offer to invoice it again once sent', async () => {
     // The reported concern: the monthly line is seeded from the schedules
     // rather than from uninvoiced work, so it comes back however the month was

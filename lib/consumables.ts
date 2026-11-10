@@ -25,7 +25,7 @@ export type ConsumableKind =
   | "ALLOWANCE"
 
 /** The line the design puts on the invoice for a recurring charge. */
-export const RECURRING_LABEL = "Consumables · monthly"
+export const RECURRING_LABEL = "Consumables, monthly"
 
 export interface ConsumableRecord {
   id: string
@@ -178,9 +178,9 @@ export function consumableSummary(bill: number, payback: number, cleanerFirstNam
   const first = cleanerFirstName || "the cleaner"
   const money = (n: number) => `$${n % 1 === 0 ? n : n.toFixed(2)}`
   if (bill > 0 && payback > 0) {
-    return `Client billed ${money(bill)} · ${first} gets ${money(payback)} with the next payout`
+    return `Client billed ${money(bill)}, ${first} gets ${money(payback)} with the next payout`
   }
-  if (bill > 0) return `Client billed ${money(bill)} · no reimbursement`
-  if (payback > 0) return `${first} gets ${money(payback)} back · the client isn't billed`
+  if (bill > 0) return `Client billed ${money(bill)}, no reimbursement`
+  if (payback > 0) return `${first} gets ${money(payback)} back, the client isn't billed`
   return "Enter at least one amount"
 }

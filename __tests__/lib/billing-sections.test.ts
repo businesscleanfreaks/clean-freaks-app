@@ -59,7 +59,7 @@ describe("resolveInvoiceFooter", () => {
     expect(resolveInvoiceFooter(templates, "ZELLE", "generic")).toBe("Zelle text")
   })
 
-  it("matches the method case-insensitively · the two fields disagree on case", () => {
+  it("matches the method case-insensitively, the two fields disagree on case", () => {
     expect(resolveInvoiceFooter(templates, "zelle", "generic")).toBe("Zelle text")
   })
 
@@ -82,7 +82,7 @@ describe("resolveInvoiceFooter", () => {
 })
 
 describe("normalizeReminderTemplates", () => {
-  it("offers exactly two editable emails · 14+ days is a phone call, not an email", () => {
+  it("offers exactly two editable emails, 14+ days is a phone call, not an email", () => {
     expect(REMINDER_SLOTS.map(s => s.key)).toEqual(["s1", "s2"])
   })
 
@@ -94,11 +94,11 @@ describe("normalizeReminderTemplates", () => {
     expect(normalizeReminderTemplates({ s1: "mine" }, REM_DEFAULTS)).toEqual({ s1: "mine", s2: "second nudge" })
   })
 
-  it("treats a blank template as unset · an empty reminder would send nothing", () => {
+  it("treats a blank template as unset, an empty reminder would send nothing", () => {
     expect(normalizeReminderTemplates({ s1: "   " }, REM_DEFAULTS).s1).toBe(REM_DEFAULTS.s1)
   })
 
-  it("ignores a stored s3 · the call script is not editable here", () => {
+  it("ignores a stored s3, the call script is not editable here", () => {
     const out = normalizeReminderTemplates({ s3: "sneaky" }, REM_DEFAULTS) as Record<string, string>
     expect(out.s3).toBeUndefined()
   })

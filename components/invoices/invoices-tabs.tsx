@@ -121,7 +121,7 @@ export function InvoicesTabs({ drafts, waitingForPayment, paid, readyToBill, tot
               <div className="flex items-start justify-between mb-1">
                 <div>
                   <p className="text-sm font-medium text-gray-900">{invoice.client.name}</p>
-                  <p className="text-xs text-gray-500">#{invoice.invoiceNumber} &middot; {format(new Date(invoice.dateCreated), "MMM d, yyyy")}</p>
+                  <p className="text-xs text-gray-500">#{invoice.invoiceNumber}, {format(new Date(invoice.dateCreated), "MMM d, yyyy")}</p>
                 </div>
                 <span className="text-sm font-semibold text-gray-900 ml-3">{formatCurrency(invoice.totalAmount)}</span>
               </div>

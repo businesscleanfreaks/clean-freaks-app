@@ -94,13 +94,13 @@ export function buildRowMenu(
 
   if (row.ledgerStatus === "Sent: Paid") {
     return [
-      { label: "Not actually paid", sub: "Marked by mistake · moves it back to unpaid", onSelect: actions.onUndoPaid },
+      { label: "Not actually paid", sub: "Marked by mistake, moves it back to unpaid", onSelect: actions.onUndoPaid },
       history,
     ]
   }
   if (row.ledgerStatus === "Scheduled") {
     return [
-      { label: "Cancel scheduled send", sub: "Keeps the draft · you send it by hand", onSelect: actions.onCancelSchedule },
+      { label: "Cancel scheduled send", sub: "Keeps the draft, you send it by hand", onSelect: actions.onCancelSchedule },
       history,
     ]
   }
@@ -108,7 +108,7 @@ export function buildRowMenu(
     return [
       {
         label: "Not billed outside the app",
-        sub: "Marked by mistake · puts it back in the send queue",
+        sub: "Marked by mistake, puts it back in the send queue",
         onSelect: actions.onUndoExternallyBilled,
       },
       history,
@@ -118,7 +118,7 @@ export function buildRowMenu(
     return [
       {
         label: "Already billed outside the app",
-        sub: "You invoiced this by hand · keeps the record, stops the reminder",
+        sub: "You invoiced this by hand, keeps the record, stops the reminder",
         onSelect: actions.onMarkExternallyBilled,
       },
       history,
@@ -126,7 +126,7 @@ export function buildRowMenu(
   }
   if (row.clearing) {
     return [
-      { label: "Not actually clearing", sub: "Marked by mistake · moves it back", onSelect: actions.onToggleClearing },
+      { label: "Not actually clearing", sub: "Marked by mistake, moves it back", onSelect: actions.onToggleClearing },
       history,
     ]
   }

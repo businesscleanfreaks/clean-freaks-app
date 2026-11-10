@@ -7,29 +7,29 @@ const JUNE = { year: 2026, month: 6 }
 describe("cadenceLabel", () => {
   it("reads Weekly when every occurrence of each weekday was cleaned", () => {
     expect(cadenceLabel({ ...JUNE, cleanDays: [2, 9, 16, 23, 30, 5, 12, 19, 26] }))
-      .toBe("Weekly · Tue & Fri")
+      .toBe("Weekly, Tue & Fri")
   })
 
   it("reads Every other week when the weekday was hit twice but not every time", () => {
     expect(cadenceLabel({ ...JUNE, cleanDays: [2, 16, 5, 19] }))
-      .toBe("Every other week · Tue & Fri")
+      .toBe("Every other week, Tue & Fri")
   })
 
   it("falls back to a visit rate when the pattern is irregular", () => {
     // Josh, 2026-09-08: a rate, not a sentence about one month. "3 visits in
     // June" invited the question "and in July?".
     expect(cadenceLabel({ ...JUNE, cleanDays: [2, 5, 19] }))
-      .toBe("3 visits/month · Tue & Fri")
+      .toBe("3 visits/month, Tue & Fri")
   })
 
   it("names a single day without an ampersand", () => {
-    expect(cadenceLabel({ ...JUNE, cleanDays: [2, 9, 16, 23, 30] })).toBe("Weekly · Tue")
+    expect(cadenceLabel({ ...JUNE, cleanDays: [2, 9, 16, 23, 30] })).toBe("Weekly, Tue")
   })
 
   it("lists three or more days with commas and a final ampersand", () => {
     // Mondays 1,8,15,22,29 · Wednesdays 3,10,17,24 · Fridays 5,12,19,26
     const all = [1, 8, 15, 22, 29, 3, 10, 17, 24, 5, 12, 19, 26]
-    expect(cadenceLabel({ ...JUNE, cleanDays: all })).toBe("Weekly · Mon, Wed & Fri")
+    expect(cadenceLabel({ ...JUNE, cleanDays: all })).toBe("Weekly, Mon, Wed & Fri")
   })
 
   it("collapses a full working week into one phrase", () => {
@@ -41,10 +41,10 @@ describe("cadenceLabel", () => {
     expect(cadenceLabel({ ...JUNE, cleanDays: monFri })).toBe("Every weekday (Mon–Fri)")
   })
 
-  it("counts a cancelled day towards the pattern · it still shows which day they are on", () => {
+  it("counts a cancelled day towards the pattern, it still shows which day they are on", () => {
     // Same Tue/Fri weekly pattern, but the 16th was cancelled rather than cleaned.
     expect(cadenceLabel({ ...JUNE, cleanDays: [2, 9, 23, 30, 5, 12, 19, 26], cancelledDays: [16] }))
-      .toBe("Weekly · Tue & Fri")
+      .toBe("Weekly, Tue & Fri")
   })
 
   it("says so when there is nothing scheduled", () => {

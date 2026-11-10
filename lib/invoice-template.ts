@@ -3,7 +3,7 @@
  * loader/persistence lives in lib/email-template.ts and re-uses these.
  */
 
-export const DEFAULT_SUBJECT = 'Invoice · {client} · {month}'
+export const DEFAULT_SUBJECT = 'Invoice, {client}, {month}'
 export const DEFAULT_MESSAGE =
   'Hi {client}, please find attached your invoice for {total} for {month}. Payment is due by {due_date}. Thank you for your business.'
 

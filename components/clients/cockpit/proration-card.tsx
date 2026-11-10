@@ -43,7 +43,7 @@ export function ProrationCard({ clientId }: { clientId: string }) {
   return (
     <section className="rounded-[10px] bg-white" style={{ border: "1px solid #FDE68A" }}>
       <div className="flex items-center justify-between px-5 pt-4 pb-2">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-amber-600">Proration · {monthLabel()}</span>
+        <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-amber-600">Proration, {monthLabel()}</span>
         <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700">Auto-applied</span>
       </div>
       <div className="px-5 pb-4">
@@ -69,7 +69,7 @@ function ProrationRowView({ row }: { row: ProrationRow }) {
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <div className="text-[13px] font-medium text-zinc-800">{row.locationName}</div>
-          <div className="text-[11px] text-zinc-400">{row.missed} missed · {row.actual} of {row.expected} cleans</div>
+          <div className="text-[11px] text-zinc-400">{row.missed} missed, {row.actual} of {row.expected} cleans</div>
         </div>
         <div className="font-mono text-[13px] font-semibold" style={{ color: "#BE123C" }}>
           −{formatCurrency(row.credit)}

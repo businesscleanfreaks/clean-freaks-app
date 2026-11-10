@@ -460,7 +460,7 @@ export function ComposeWindow({
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-[12px] font-semibold text-amber-800">
-                <AlertTriangle size={12} /> No send address set · Settings → Invoice delivery
+                <AlertTriangle size={12} /> No send address set, Settings → Invoice delivery
               </span>
             )}
           </div>
@@ -558,7 +558,7 @@ export function ComposeWindow({
               <span className="text-[11px] font-bold uppercase" style={{ letterSpacing: ".05em", color: "#aab2bd" }}>Client will receive</span>
               <span className="text-[11.5px]" style={{ color: "#8b95a1" }}>
                 To <strong style={{ color: "#4b5563", fontWeight: 700 }}>{toName}</strong>
-                {to[0] ? ` · ${to[0]}` : ""}
+                {to[0] ? `, ${to[0]}` : ""}
               </span>
               <button
                 type="button"
@@ -577,7 +577,7 @@ export function ComposeWindow({
                   value={message}
                   onChange={e => { markTouched(); setMessage(e.target.value); publishDraftMessage(inv.candidateId, e.target.value) }}
                   spellCheck
-                  title="Click to edit · this message appears above the invoice in the client's email"
+                  title="Click to edit. This message appears above the invoice in the client's email"
                   className="w-full resize-none overflow-hidden border-none bg-transparent outline-none"
                   style={{ fontSize: 13, lineHeight: 1.65, color: "#26303c", borderRadius: 8, padding: "4px 6px" }}
                 />
@@ -598,7 +598,7 @@ export function ComposeWindow({
                   <div className="tabular-nums" style={{ fontSize: 31, fontWeight: 800, letterSpacing: "-.02em", color: "#182a44", lineHeight: 1.1, marginTop: 3 }}>
                     {formatCurrency(inv.total)}
                   </div>
-                  <div className="text-[12.5px]" style={{ color: "#5a6b7d", marginTop: 6 }}>Invoice {invoiceNumber} · Due {dueShort}</div>
+                  <div className="text-[12.5px]" style={{ color: "#5a6b7d", marginTop: 6 }}>Invoice {invoiceNumber}, due {dueShort}</div>
                   <div className="text-[12.5px]" style={{ color: "#98a2b3", marginTop: 2 }}>{monthLabel} cleaning services</div>
                 </div>
                 {paysByZelle(payMethod) && (

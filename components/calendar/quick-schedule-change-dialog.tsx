@@ -268,7 +268,7 @@ export function QuickScheduleChangeDialog({ job, open, onOpenChange, onBack }: Q
               {/* Legend sits on the header row so it stays visible without scrolling past the months. */}
               <div className="flex gap-3 text-[10px] text-[#66758b]"><span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-[#111827]" /> Effective date</span><span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-[#0b8557]" /> New clean</span></div>
             </div>
-            <p className="mt-0.5 text-[13px] font-extrabold text-[#172033]">{cadenceLabel(frequency)} · {summaryDays}, starting {format(effectiveDate, "EEE, MMM d")}</p>
+            <p className="mt-0.5 text-[13px] font-extrabold text-[#172033]">{cadenceLabel(frequency)}, {summaryDays}, starting {format(effectiveDate, "EEE, MMM d")}</p>
             <div className="mt-1.5 grid grid-cols-2 gap-2"><MiniMonth month={effectiveDate} highlighted={highlighted} effectiveDate={effectiveDate} /><MiniMonth month={addMonths(effectiveDate, 1)} highlighted={highlighted} effectiveDate={effectiveDate} /></div>
           </div>
         </div>

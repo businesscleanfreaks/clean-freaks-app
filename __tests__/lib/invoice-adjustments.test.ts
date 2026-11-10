@@ -110,8 +110,8 @@ describe('approval gates sending', () => {
 
 describe('labels and mode validation', () => {
   it('falls back to a readable label', () => {
-    expect(defaultLabel('PCT_OFF', 12)).toBe('Discount · day 12')
-    expect(defaultLabel('COMP', 3)).toBe('Comped clean · day 3')
+    expect(defaultLabel('PCT_OFF', 12)).toBe('Discount, day 12')
+    expect(defaultLabel('COMP', 3)).toBe('Comped clean, day 3')
     expect(defaultLabel('CHARGE', null)).toBe('Additional charge')
     expect(defaultLabel('COURTESY', null)).toBe('Courtesy credit')
   })

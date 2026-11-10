@@ -8,12 +8,12 @@ const CLEANS = [
 ]
 
 describe("buildCorrectionRows", () => {
-  it("lists only the cancelled cleans · there is nothing to correct about the rest", () => {
+  it("lists only the cancelled cleans, there is nothing to correct about the rest", () => {
     const rows = buildCorrectionRows("2026-08", CLEANS)
     expect(rows.map(r => r.jobId)).toEqual(["j2"])
     expect(rows[0].dateLabel).toBe("Aug 11")
     expect(rows[0].billed).toBe(false)
-    expect(rows[0].description).toBe("Cancelled · not billed")
+    expect(rows[0].description).toBe("Cancelled, not billed")
     expect(rows[0].actionLabel).toBe("It happened")
     expect(rows[0].target).toBe("COMPLETED")
   })
@@ -23,7 +23,7 @@ describe("buildCorrectionRows", () => {
     const rows = buildCorrectionRows("2026-08", restored, ["j2"])
     expect(rows).toHaveLength(1)
     expect(rows[0].billed).toBe(true)
-    expect(rows[0].description).toBe("Completed · billed · cleaner credited")
+    expect(rows[0].description).toBe("Completed, billed, cleaner credited")
     expect(rows[0].effect).toBe("+$120.00")
     expect(rows[0].actionLabel).toBe("Undo")
     expect(rows[0].target).toBe("CANCELLED")
@@ -32,7 +32,7 @@ describe("buildCorrectionRows", () => {
   it("surfaces a late-cancel fee, which restoring the clean would drop", () => {
     const withFee = [{ jobId: "j9", date: "2026-08-06", status: "CANCELLED", clientRate: 150, cancellationFee: 75 }]
     const [row] = buildCorrectionRows("2026-08", withFee)
-    expect(row.description).toBe("Cancelled · not billed · $75.00 cancellation fee")
+    expect(row.description).toBe("Cancelled, not billed, $75.00 cancellation fee")
     expect(row.effect).toBe("+$75.00")
     expect(row.droppedFee).toBe(75)
   })
@@ -66,16 +66,16 @@ describe("buildCorrectionRows", () => {
 
 describe("correctionToast", () => {
   it("says the calendar changed, because this is not a local edit", () => {
-    expect(correctionToast("CANCELLED")).toBe("Marked cancelled · calendar updated")
-    expect(correctionToast("COMPLETED", "Amy")).toBe("Marked completed · calendar updated · Amy credited")
+    expect(correctionToast("CANCELLED")).toBe("Marked cancelled, calendar updated")
+    expect(correctionToast("COMPLETED", "Amy")).toBe("Marked completed, calendar updated, Amy credited")
   })
 
   it("mentions a dropped cancellation fee", () => {
     expect(correctionToast("COMPLETED", "Amy", 75))
-      .toBe("Marked completed · calendar updated · Amy credited · cancellation fee dropped")
+      .toBe("Marked completed, calendar updated, Amy credited, cancellation fee dropped")
   })
 
   it("copes with no cleaner assigned", () => {
-    expect(correctionToast("COMPLETED", null)).toBe("Marked completed · calendar updated")
+    expect(correctionToast("COMPLETED", null)).toBe("Marked completed, calendar updated")
   })
 })

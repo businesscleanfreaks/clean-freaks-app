@@ -30,7 +30,7 @@ describe("suggestedCancellationFee", () => {
       .toBe(String(STANDARD_GAS_FEE))
   })
 
-  it("leaves the box empty when cancelled in advance · no fee has been decided", () => {
+  it("leaves the box empty when cancelled in advance, no fee has been decided", () => {
     expect(suggestedCancellationFee(at("2026-08-26T09:00:00"), at("2026-08-24T07:00:00"))).toBe("")
   })
 
@@ -71,7 +71,7 @@ describe("parseFeeInput", () => {
     expect(parseFeeInput("abc")).toBe(0)
   })
 
-  it("refuses a negative fee · that would pay the cleaner backwards", () => {
+  it("refuses a negative fee, that would pay the cleaner backwards", () => {
     expect(parseFeeInput("-20")).toBe(0)
   })
 })

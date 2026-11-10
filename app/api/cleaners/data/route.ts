@@ -589,7 +589,7 @@ export async function GET(request: Request) {
           name: p.subcontractor.name,
           amount: p.totalAmount,
           date: p.datePaid.toISOString(),
-          detail: `${p._count.lineItems} job${p._count.lineItems === 1 ? '' : 's'} · ${
+          detail: `${p._count.lineItems} job${p._count.lineItems === 1 ? '' : 's'}, ${
             p.paymentMethod.charAt(0) + p.paymentMethod.slice(1).toLowerCase()
           }`,
         })),

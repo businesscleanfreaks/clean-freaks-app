@@ -214,7 +214,7 @@ export function SentTracking({ invoiceId, invoice, onEditResend }: Props) {
           className="flex w-full items-center justify-center gap-2 rounded-[10px] border border-[#f5c2c2] bg-[#fdecec] px-4 py-3 text-[14px] font-bold text-[#dc2626] transition-colors hover:bg-[#fce0e0] disabled:opacity-60"
         >
           <Phone className="h-4 w-4" />
-          Call them · log what they say
+          Call them, log what they say
         </button>
       )}
       {(action === "mark-paid" || action === "confirm-deposit") && (
@@ -225,7 +225,7 @@ export function SentTracking({ invoiceId, invoice, onEditResend }: Props) {
           className="flex w-full items-center justify-center gap-2 rounded-[10px] bg-[#16a34a] px-4 py-3.5 text-[14px] font-bold text-white shadow-[0_2px_6px_rgba(22,163,74,.24)] transition-transform hover:brightness-105 active:translate-y-px disabled:opacity-60"
         >
           <Check className="h-4 w-4" strokeWidth={2.4} />
-          {action === "confirm-deposit" ? "Confirm the deposit landed" : "Payment landed · mark paid"}
+          {action === "confirm-deposit" ? "Confirm the deposit landed" : "Payment landed, mark paid"}
         </button>
       )}
 
@@ -249,17 +249,17 @@ export function SentTracking({ invoiceId, invoice, onEditResend }: Props) {
           )}
           {onEditResend && (
             <>
-              <span className="text-stone-200">·</span>
+              <span aria-hidden="true" className="h-3 w-px bg-stone-300" />
               <button type="button" onClick={onEditResend} className="transition-colors hover:text-stone-700">
                 Edit &amp; resend
               </button>
             </>
           )}
-          <span className="text-stone-200">·</span>
+          <span aria-hidden="true" className="h-3 w-px bg-stone-300" />
           <a href={`/invoices/${invoiceId}`} className="transition-colors hover:text-stone-700">View invoice</a>
           {late > 0 && ladder && (
             <>
-              <span className="text-stone-200">·</span>
+              <span aria-hidden="true" className="h-3 w-px bg-stone-300" />
               <span className="font-semibold text-stone-500">{ladder.label}</span>
             </>
           )}
@@ -273,7 +273,7 @@ export function SentTracking({ invoiceId, invoice, onEditResend }: Props) {
             {history.map(h => (
               <li key={h.id} className="flex items-center justify-between gap-3 text-[11.5px]">
                 <span className="text-stone-600">
-                  {h.channel === "CALL" ? "Phone call" : `Reminder #${h.stage}`} · {h.daysLate} days late
+                  {h.channel === "CALL" ? "Phone call" : `Reminder #${h.stage}`}, {h.daysLate} days late
                 </span>
                 <span className="tabular-nums text-stone-400">
                   {new Date(h.sentAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
@@ -291,7 +291,7 @@ export function SentTracking({ invoiceId, invoice, onEditResend }: Props) {
               <div>
                 <div className="text-[15px] font-semibold text-stone-900">{ladder.title}</div>
                 <div className="mt-0.5 text-[12px] text-stone-500">
-                  {late} days past due · invoice #{invoice.invoiceNumber}
+                  {late} days past due, invoice #{invoice.invoiceNumber}
                 </div>
               </div>
               <button type="button" onClick={() => setRemindOpen(false)} className="text-stone-400 transition-colors hover:text-stone-700">
@@ -307,8 +307,8 @@ export function SentTracking({ invoiceId, invoice, onEditResend }: Props) {
               />
               <p className="mt-2 text-[11px] text-stone-400">
                 {ladder.isCall
-                  ? "Nothing is emailed · this is a human call."
-                  : "Sends as a reply in the original invoice email thread · nothing goes out until you send it."}
+                  ? "Nothing is emailed, this is a human call."
+                  : "Sends as a reply in the original invoice email thread, nothing goes out until you send it."}
               </p>
             </div>
             <div className="flex justify-end gap-2 border-t border-stone-100 px-5 py-3">

@@ -53,7 +53,7 @@ describe("candidateToRow", () => {
     expect(r.candidateId).toBe("cand-1")
   })
 
-  it("leaves the due date empty · there are no agreed terms until it exists", () => {
+  it("leaves the due date empty, there are no agreed terms until it exists", () => {
     expect(candidateToRow(cand()).dateDue).toBeNull()
   })
 
@@ -66,7 +66,7 @@ describe("candidateToRow", () => {
     expect(candidateToRow(cand({ billingType: "PER_CLEAN" })).kind).toBe("Per clean")
   })
 
-  it("carries no subtext · Josh does not want the clean count on this row", () => {
+  it("carries no subtext, Josh does not want the clean count on this row", () => {
     expect(candidateToRow(cand({ jobCount: 9 })).subtext).toBeNull()
     expect(candidateToRow(cand({ jobCount: 1 })).subtext).toBeNull()
   })
@@ -79,7 +79,7 @@ describe("mergeCandidates", () => {
     expect(out.filter(isPendingRow)).toHaveLength(1)
   })
 
-  it("drops a candidate whose invoice already exists · never double-count", () => {
+  it("drops a candidate whose invoice already exists, never double-count", () => {
     const out = mergeCandidates([stored({ id: "inv-9" })], [cand({ existingInvoiceId: "inv-9" })])
     expect(out).toHaveLength(1)
     expect(out[0].id).toBe("inv-9")

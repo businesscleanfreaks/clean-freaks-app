@@ -111,7 +111,7 @@ export function cleanDescription(raw: string): string {
   out = out.replace(/\s*[—–·-]\s*[A-Z][a-z]{2}\s+\d{1,2}(,\s*\d{4})?\s*$/, "")
 
   // Josh's copy rule: no em dashes anywhere.
-  out = out.replace(/\s*[—–]\s*/g, " · ")
+  out = out.replace(/\s*[—–]\s*/g, ", ")
   return text(out)
 }
 
@@ -144,7 +144,7 @@ export function buildDocumentRows(input: InvoiceDocumentInput): DocumentRow[] {
 
     if (source.length === 0) {
       return [{
-        description: `Monthly Cleaning Services · ${input.monthLabel}`,
+        description: `Monthly Cleaning Services, ${input.monthLabel}`,
         quantity: null, rate: null, amount: null, negative: false,
       }]
     }
@@ -163,7 +163,7 @@ export function buildDocumentRows(input: InvoiceDocumentInput): DocumentRow[] {
 
   if (lineItems.length === 0) {
     return [{
-      description: `Cleaning services · ${input.monthLabel}`,
+      description: `Cleaning services, ${input.monthLabel}`,
       quantity: "1",
       rate: money(input.total),
       amount: money(input.total),

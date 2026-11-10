@@ -91,7 +91,7 @@ const invoicedFlags = async (jobIds: string[]) => {
   return jobIds.map(id => rows.find(r => r.id === id)!.invoiced)
 }
 
-describe('A11 · finalizing a per-clean invoice', () => {
+describe('A11, finalizing a per-clean invoice', () => {
   it('leaves a clean that was taken off the invoice still billable', async () => {
     // The reported defect: finalize swept in every non-cancelled clean on the
     // schedule-month. On a per-clean account those are exactly the cleans the
@@ -142,7 +142,7 @@ describe('A11 · finalizing a per-clean invoice', () => {
   })
 })
 
-describe('A11 · finalizing a flat-rate month', () => {
+describe('A11, finalizing a flat-rate month', () => {
   it('bills every clean in the month from its single line', async () => {
     // A flat month carries ONE line for the whole month, so the other cleans
     // have no line of their own and must still be marked · this is why the
@@ -178,7 +178,7 @@ describe('A11 · finalizing a flat-rate month', () => {
   })
 })
 
-describe('A10 · applying a rate to future cleans', () => {
+describe('A10, applying a rate to future cleans', () => {
   const applyForward = (jobId: string, body: Record<string, unknown>) =>
     applyRateForward(
       new Request('http://test/forward', { method: 'POST', body: JSON.stringify(body) }),

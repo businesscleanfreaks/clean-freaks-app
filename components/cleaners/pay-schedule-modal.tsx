@@ -192,7 +192,7 @@ export function PayScheduleModal({ open, onClose, period }: {
           <div className="min-w-0 flex-1">
             <div className="text-[16px] font-extrabold">Pay schedule</div>
             <div className="mt-1 text-[12.5px] leading-[1.5] text-[#7d8795]">
-              When each job pays its cleaner or vendor. Change it here · this page sorts itself.
+              When each job pays its cleaner or vendor. Change it here, this page sorts itself.
             </div>
           </div>
           <button
@@ -210,7 +210,7 @@ export function PayScheduleModal({ open, onClose, period }: {
           <div className="min-w-0 flex-1">
             <div className="text-[12.5px] font-extrabold">One-offs &amp; residential</div>
             <div className="mt-0.5 text-[11.5px] font-semibold text-[#9a9fa4]">
-              Default for every new one-off job · you can change it on a single job when you log it.
+              Default for every new one-off job, you can change it on a single job when you log it.
             </div>
           </div>
           <div className="flex flex-none gap-0 rounded-[9px] bg-[#f2f3f1] p-[3px]">
@@ -239,7 +239,7 @@ export function PayScheduleModal({ open, onClose, period }: {
                   className="flex-none whitespace-nowrap rounded-[6px] px-3.5 py-1.5 text-[12px] font-bold capitalize"
                   style={segStyle(tab === t)}
                 >
-                  {t} · {t === "cleaners" ? cleaners.length : vendors.length}
+                  {t} ({t === "cleaners" ? cleaners.length : vendors.length})
                 </button>
               ))}
             </div>
@@ -287,7 +287,7 @@ export function PayScheduleModal({ open, onClose, period }: {
                   >
                     <span
                       className="text-[11px] font-semibold text-[#9a9fa4]"
-                      title="We pay this cleaner by this day of the month, no matter what · earlier if the client already paid"
+                      title="We pay this cleaner by this day of the month no matter what, or earlier if the client already paid"
                     >
                       Pay by the
                     </span>
@@ -354,7 +354,7 @@ export function PayScheduleModal({ open, onClose, period }: {
                     type="button"
                     disabled={!r.editable || saving === r.id}
                     onClick={e => { e.stopPropagation(); patch(r.id, { invoicesUs: !r.invoicesUs }) }}
-                    title="Off means this cleaner doesn't send invoices · their jobs never wait on one"
+                    title="Off means this cleaner doesn't send invoices, so their jobs never wait on one"
                     className="ml-4 flex flex-none items-center gap-2 disabled:opacity-40"
                   >
                     <span className="whitespace-nowrap text-[11px] font-semibold text-[#9a9fa4]">
@@ -437,7 +437,7 @@ export function PayScheduleModal({ open, onClose, period }: {
                               title={sl.editableHere ? "Set here" : "Set in the Billing schedule, so the two views cannot drift"}
                               className="rounded-full border border-[#ececea] bg-[#fafaf8] px-2.5 py-1 text-[11px] font-semibold text-[#6b6f73]"
                             >
-                              {sl.clientName ?? "Standalone"} · {formatCurrency(sl.amount)}
+                              {sl.clientName ?? "Standalone"}, {formatCurrency(sl.amount)}
                               {!sl.editableHere && (
                                 <span className="ml-1 text-[10px] text-[#b6bbc0]">Billing schedule</span>
                               )}

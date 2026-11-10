@@ -192,7 +192,7 @@ export function AddClientModal({ isOpen, prefill, onClose, onCreated, onBookFirs
                     </select>
                     {customRole && (
                       <Field error={errors.role}>
-                        <input autoFocus className="cfac-input" value={draft.roleText} onChange={e => set("roleText", e.target.value)} placeholder="Their role · e.g. Regional Manager, Executive Assistant" />
+                        <input autoFocus className="cfac-input" value={draft.roleText} onChange={e => set("roleText", e.target.value)} placeholder="Their role, e.g. Regional Manager, Executive Assistant" />
                       </Field>
                     )}
                   </div>
@@ -229,7 +229,7 @@ export function AddClientModal({ isOpen, prefill, onClose, onCreated, onBookFirs
               </div>
 
               <div className="cfac-note">
-                More people at this company? Add extra contacts · and pick who receives invoices · on the client&apos;s profile after creating.
+                More people at this company? Add extra contacts, and pick who receives invoices, on the client&apos;s profile after creating.
               </div>
               {/* Enter submits from any field. */}
               <button type="submit" hidden aria-hidden tabIndex={-1} />
@@ -261,7 +261,7 @@ export function AddClientModal({ isOpen, prefill, onClose, onCreated, onBookFirs
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>
                 Book first clean
               </button>
-              <button className="cfac-later" onClick={onClose}>Done · I&apos;ll schedule later</button>
+              <button className="cfac-later" onClick={onClose}>Done, I&apos;ll schedule later</button>
             </div>
           </div>
         )}

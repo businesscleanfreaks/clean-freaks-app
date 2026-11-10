@@ -98,7 +98,7 @@ describe('repairing a clean that has no time on it', () => {
     expect(plan.toRepair.flatMap(r => r.ids)).toContain(untimed.id)
   })
 
-  it('leaves a clean alone once it is on a sent or paid invoice · never edit billed work', () => {
+  it('leaves a clean alone once it is on a sent or paid invoice, never edit billed work', () => {
     const untimed = makeJob(utc(2026, 5, 4), { startTime: null })
     const plan = planScheduleJobReconciliation(
       [timed()],
@@ -140,7 +140,7 @@ describe('repairing a clean that has no time on it', () => {
     expect(planFor(paid).toRepair.flatMap(r => r.ids)).not.toContain(paid.id)
   })
 
-  it('never touches a cancelled clean · it is a record, not a plan', () => {
+  it('never touches a cancelled clean, it is a record, not a plan', () => {
     const cancelled = makeJob(utc(2026, 5, 4), { startTime: null, status: 'CANCELLED' })
     expect(planFor(cancelled).toRepair.flatMap(r => r.ids)).not.toContain(cancelled.id)
   })

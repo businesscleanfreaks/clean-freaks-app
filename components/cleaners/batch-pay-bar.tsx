@@ -99,12 +99,12 @@ export function BatchPayBar({ selection, onDone, onClear, hidden }: {
       if (refused.length > 0) {
         showError(
           firstReason
-            ? `${done.length} of ${selection.length} logged · ${firstReason}`
-            : `${done.length} of ${selection.length} logged · the rest failed`,
+            ? `${done.length} of ${selection.length} logged, ${firstReason}`
+            : `${done.length} of ${selection.length} logged, the rest failed`,
         )
       } else {
         showUndoToast(
-          `Logged · ${done.length} payment${done.length === 1 ? "" : "s"} · ${formatCurrency(
+          `Logged: ${done.length} payment${done.length === 1 ? "" : "s"}, ${formatCurrency(
             done.reduce((s, p) => s + p.amount, 0),
           )}`,
           async () => {
@@ -143,7 +143,7 @@ export function BatchPayBar({ selection, onDone, onClear, hidden }: {
           style={{ background: "#16302b", boxShadow: "0 8px 28px rgba(0,0,0,0.25)" }}
         >
           <span className="text-[13px] font-semibold text-[#eafaf4]">
-            {selection.length} selected · {jobCount} job{jobCount === 1 ? "" : "s"}
+            {selection.length} selected, {jobCount} job{jobCount === 1 ? "" : "s"}
           </span>
           <button
             type="button"
@@ -180,7 +180,7 @@ export function BatchPayBar({ selection, onDone, onClear, hidden }: {
             <div className="flex-none border-b border-[#ececea] px-5 py-4">
               <div className="text-[16px] font-extrabold">Mark {formatCurrency(total)} paid</div>
               <div className="mt-0.5 text-[12px] text-[#7e8489]">
-                One payment each · {jobCount} job{jobCount === 1 ? "" : "s"} across{" "}
+                One payment each, {jobCount} job{jobCount === 1 ? "" : "s"} across{" "}
                 {selection.length} cleaner{selection.length === 1 ? "" : "s"}
               </div>
             </div>

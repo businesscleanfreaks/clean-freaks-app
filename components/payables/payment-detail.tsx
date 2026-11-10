@@ -166,7 +166,7 @@ export function InvoiceIntakePanel({
   }
 
   const tone =
-    latest?.status === "MATCHED" ? { bg: "#ECFDF5", text: "#047857", label: "Cleaner invoiced · matches what we owe" }
+    latest?.status === "MATCHED" ? { bg: "#ECFDF5", text: "#047857", label: "Cleaner invoiced, matches what we owe" }
     : latest?.status === "RESOLVED" ? { bg: "#EFF6FF", text: "#1D4ED8", label: "Mismatch resolved" }
     : latest?.status === "MISMATCH" ? { bg: "#FEF2F2", text: "#B91C1C", label: "Cleaner invoice doesn't match" }
     : null
@@ -187,7 +187,7 @@ export function InvoiceIntakePanel({
               <span className="grid h-10 w-10 flex-none place-items-center rounded-lg bg-[var(--cf-green-soft)] text-[var(--cf-green)]"><FileText size={19} /></span>
               <div className="min-w-0">
                 <h2 className="truncate text-[18px] font-extrabold text-[var(--cf-ink)]">{latest ? `Review ${lowerLabel} invoice` : `Add ${lowerLabel} invoice`}</h2>
-                <p className="mt-0.5 truncate text-[12px] font-medium text-stone-500">{payeeName} · {periodLabel}</p>
+                <p className="mt-0.5 truncate text-[12px] font-medium text-stone-500">{payeeName}, {periodLabel}</p>
               </div>
             </div>
           </div>
@@ -216,8 +216,8 @@ export function InvoiceIntakePanel({
             )}
           </div>
           <div className="mt-1 text-stone-600">
-            Billed <strong>{formatCurrency(latest.claimedAmount)}</strong> · we owe <strong>{formatCurrency(latest.computedOwed)}</strong>
-            {latest.reference ? ` · ${latest.reference}` : ""}
+            Billed <strong>{formatCurrency(latest.claimedAmount)}</strong>, we owe <strong>{formatCurrency(latest.computedOwed)}</strong>
+            {latest.reference ? `, ${latest.reference}` : ""}
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {latest.attachmentFileName && (
@@ -376,7 +376,7 @@ export function PaymentDetail({
     try {
       const combinedNotes = [method ? `Method: ${method}` : null, reference.trim() ? `Ref: ${reference.trim()}` : null, notes.trim() || null]
         .filter(Boolean)
-        .join(" · ")
+        .join(", ")
       const url = payable.type === "cleaner"
         ? `/api/subcontractors/${payable.id}/payments`
         : `/api/vendors/${payable.id}/payments`
@@ -410,7 +410,7 @@ export function PaymentDetail({
           // actually missing an invoice.
           const gaps: string[] = Array.isArray(gate.gaps)
             ? gate.gaps.map((g: { locationName?: string; period?: string }) =>
-                [g.locationName, g.period].filter(Boolean).join(" · "),
+                [g.locationName, g.period].filter(Boolean).join(", "),
               )
             : []
           const missing = gaps.length > 0
@@ -578,7 +578,7 @@ function PaymentHistory({ payable }: { payable: Payable }) {
               <div className="min-w-0">
                 <div className="text-[12px] text-stone-700">
                   {new Date(p.datePaid).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-                  <span className="text-stone-400"> · {p.count} item{p.count === 1 ? "" : "s"}</span>
+                  <span className="text-stone-400">, {p.count} item{p.count === 1 ? "" : "s"}</span>
                 </div>
                 {p.notes && <div className="truncate text-[11px] text-stone-400">{p.notes}</div>}
               </div>

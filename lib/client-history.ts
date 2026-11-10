@@ -104,7 +104,7 @@ const noonOf = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(
 const trim = (text: string, max = 90) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text)
 
 function event(day: Date, tag: HistoryTag, title: string, sub: string): HistoryEvent {
-  return { iso: isoOf(day), date: shortDate(day), tag, title, sub: sub ? `· ${sub}` : "" }
+  return { iso: isoOf(day), date: shortDate(day), tag, title, sub: sub ? `, ${sub}` : "" }
 }
 
 function visitOf(job: HistoryJob, schedule: HistorySchedule | undefined, today: Date): HistoryVisit {
@@ -132,23 +132,23 @@ function scheduleEvents(schedules: HistorySchedule[]): HistoryEvent[] {
       const kind = pred ? continuationKind(pred, s) : null
 
       if (!pred) {
-        events.push(event(s.startDate, "CHANGE", "Schedule started", `${loc} · ${scheduleHeadline(s)}`))
+        events.push(event(s.startDate, "CHANGE", "Schedule started", `${loc}, ${scheduleHeadline(s)}`))
       } else if (kind === "resumed") {
         events.push(event(s.startDate, "CHANGE", "Service resumed", loc))
       } else {
         if (pred.defaultClientRate !== s.defaultClientRate) {
-          events.push(event(s.startDate, "RATE", "Rate changed", `${loc} · ${money(pred.defaultClientRate)} → ${money(s.defaultClientRate)}${per(s)}`))
+          events.push(event(s.startDate, "RATE", "Rate changed", `${loc}, ${money(pred.defaultClientRate)} → ${money(s.defaultClientRate)}${per(s)}`))
         }
         if ((pred.cleanerName ?? "") !== (s.cleanerName ?? "")) {
-          events.push(event(s.startDate, "CHANGE", "Cleaner changed", `${loc} · ${pred.cleanerName ?? "Unassigned"} → ${s.cleanerName ?? "Unassigned"}`))
+          events.push(event(s.startDate, "CHANGE", "Cleaner changed", `${loc}, ${pred.cleanerName ?? "Unassigned"} → ${s.cleanerName ?? "Unassigned"}`))
         }
         const before = scheduleHeadline(pred)
         const after = scheduleHeadline(s)
-        if (before !== after) events.push(event(s.startDate, "CHANGE", "Schedule changed", `${loc} · ${before} → ${after}`))
+        if (before !== after) events.push(event(s.startDate, "CHANGE", "Schedule changed", `${loc}, ${before} → ${after}`))
       }
 
       if (s.pauseFrom) {
-        events.push(event(s.pauseFrom, "CHANGE", "Paused", `${loc}${s.pauseTo ? ` · until ${shortDate(s.pauseTo)}` : " · until further notice"}`))
+        events.push(event(s.pauseFrom, "CHANGE", "Paused", `${loc}${s.pauseTo ? `, until ${shortDate(s.pauseTo)}` : ", until further notice"}`))
       }
       const followed = ordered.slice(index + 1).some(later => continuationKind(s, later) !== null)
       if (s.endDate && !followed && !s.pauseFrom) {
@@ -162,8 +162,8 @@ function scheduleEvents(schedules: HistorySchedule[]): HistoryEvent[] {
 function oneTimeEvent(job: HistoryJob, today: Date): HistoryEvent {
   const service = job.addOnNames[0] ?? "One-time clean"
   const state = job.status === "CANCELLED" ? "cancelled" : noonOf(job.date) > today ? "scheduled" : "completed"
-  const who = job.cleanerName ? ` · ${job.cleanerName}` : ""
-  return event(job.date, "EXTRA", `${service} ${state}`, `${job.locationName}${who} · ${money(job.clientRate)}`)
+  const who = job.cleanerName ? `, ${job.cleanerName}` : ""
+  return event(job.date, "EXTRA", `${service} ${state}`, `${job.locationName}${who}, ${money(job.clientRate)}`)
 }
 
 /** Every month with anything in it, newest first. */
@@ -186,9 +186,9 @@ export function buildHistory(input: HistoryInput): HistoryMonth[] {
     const key = monthKeyOf(job.date)
     visitsByMonth.set(key, [...(visitsByMonth.get(key) ?? []), visit])
     if (visit.status === "Skipped") {
-      addEvent(event(job.date, "CHANGE", "Visit skipped", [job.locationName, job.notes?.trim()].filter(Boolean).join(" · ")))
+      addEvent(event(job.date, "CHANGE", "Visit skipped", [job.locationName, job.notes?.trim()].filter(Boolean).join(", ")))
     } else if (visit.status === "Covered") {
-      addEvent(event(job.date, "CHANGE", "Cleaner covered", `${job.locationName} · ${visit.who} covered for ${schedule?.cleanerName}`))
+      addEvent(event(job.date, "CHANGE", "Cleaner covered", `${job.locationName}, ${visit.who} covered for ${schedule?.cleanerName}`))
     }
   }
 

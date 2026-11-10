@@ -233,7 +233,7 @@ export function CompactCreateJobDialog({
   // One-time shows the date; recurring is simpler — the day pills carry the "when", so just the time.
   const dateTimeSummary = isRecurring
     ? timeRangeSummary
-    : `${jobDate ? format(jobDate, "EEE, MMM d") : "Pick a date"} · ${timeRangeSummary}`
+    : `${jobDate ? format(jobDate, "EEE, MMM d") : "Pick a date"}, ${timeRangeSummary}`
   // One-time | Recurring | Trial. Trial is recurring with an end, so it sets both flags.
   type When = "once" | "recurring" | "trial"
   const when: When = isTrial ? "trial" : isRecurring ? "recurring" : "once"
@@ -1120,7 +1120,7 @@ export function CompactCreateJobDialog({
                       className="h-9 w-full rounded-lg border border-[#c9d8d2] bg-white px-2.5 text-[13px] text-[#263246] outline-none focus:border-[#0b8557]"
                     >
                       <option value="">Cleaner (same as job)</option>
-                      {addOnVendors.map(v => <option key={v.id} value={v.id}>{v.name} · vendor</option>)}
+                      {addOnVendors.map(v => <option key={v.id} value={v.id}>{v.name}, vendor</option>)}
                     </select>
                   </div>
                   <div className="grid grid-cols-2 gap-2">

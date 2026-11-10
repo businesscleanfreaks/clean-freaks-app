@@ -149,7 +149,7 @@ export function PayoutsForm({ payoutValue, onPayoutChange }: Props) {
             <FileText className="h-5 w-5" />
           </span>
           <div className="min-w-[180px] flex-1">
-            <div className="text-[14px] font-bold">1099 totals · {year}</div>
+            <div className="text-[14px] font-bold">1099 totals, {year}</div>
             <div className="mt-0.5 text-[12.5px] text-[#7e8489]">
               One file showing what you paid each cleaner in {year}. Hand it to your accountant — done.
             </div>
@@ -195,8 +195,8 @@ export function PayoutsForm({ payoutValue, onPayoutChange }: Props) {
                 <div className="text-[#6b6f73]">No cleaner has crossed $600 in {year} yet.</div>
               )}
               <div className="text-[#7e8489]">
-                {summary.cleanerCount} cleaner{summary.cleanerCount === 1 ? "" : "s"} paid · {money(summary.totalPaid)}{" "}
-                total{summary.approachingCount > 0 ? ` · ${summary.approachingCount} approaching $600` : ""}
+                {summary.cleanerCount} cleaner{summary.cleanerCount === 1 ? "" : "s"} paid, {money(summary.totalPaid)}{" "}
+                total{summary.approachingCount > 0 ? `, ${summary.approachingCount} approaching $600` : ""}
               </div>
             </div>
           ) : (

@@ -112,7 +112,7 @@ export async function POST(request: Request) {
       if (!subcontractorId) return NextResponse.json({ error: 'Cleaner is required' }, { status: 400 })
       if (bill > 0) {
         return NextResponse.json(
-          { error: 'A standalone allowance is a payback only · nothing is billed to a client.' },
+          { error: 'A standalone allowance is a payback only, nothing is billed to a client.' },
           { status: 400 },
         )
       }

@@ -165,7 +165,7 @@ export async function PUT(request: Request) {
       updated: result.count,
       blocked,
       invoicesTouched: result.invoicesTouched,
-      message: `Successfully updated ${result.count} job${result.count !== 1 ? 's' : ''}${note ? ` · ${note}` : ''}`,
+      message: `Successfully updated ${result.count} job${result.count !== 1 ? 's' : ''}${note ? `, ${note}` : ''}`,
     })
   } catch (error) {
     return handleApiError(error, 'Failed to update jobs')

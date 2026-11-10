@@ -51,17 +51,17 @@ describe("visits per cleaner", () => {
   it("marks a cancelled clean skipped, with its note, and does not count it", () => {
     const [sep] = history([
       job(day(9, 3)),
-      job(day(9, 10), { status: "CANCELLED", notes: "Client asked · fumigation" }),
+      job(day(9, 10), { status: "CANCELLED", notes: "Client asked, fumigation" }),
     ]).filter(m => m.key === "2026-09")
     expect(sep.byCleaner).toEqual([{ name: "Ricardo", count: 1 }])
     expect(sep.skipped).toBe(1)
-    expect(sep.events[0]).toMatchObject({ tag: "CHANGE", title: "Visit skipped", sub: "· 1440 23rd St · Client asked · fumigation", date: "Sep 10" })
+    expect(sep.events[0]).toMatchObject({ tag: "CHANGE", title: "Visit skipped", sub: ", 1440 23rd St, Client asked, fumigation", date: "Sep 10" })
   })
 
   it("credits a cover to the cleaner who did it", () => {
     const [sep] = history([job(day(9, 3)), job(day(9, 10), { cleanerName: "Marcia" })]).filter(m => m.key === "2026-09")
     expect(sep.byCleaner).toEqual([{ name: "Ricardo", count: 1 }, { name: "Marcia", count: 1 }])
-    expect(sep.events[0]).toMatchObject({ title: "Cleaner covered", sub: "· 1440 23rd St · Marcia covered for Ricardo" })
+    expect(sep.events[0]).toMatchObject({ title: "Cleaner covered", sub: ", 1440 23rd St, Marcia covered for Ricardo" })
     expect(sep.visitGroups.find(g => g.name === "Marcia")?.rows[0]).toMatchObject({ status: "Covered", date: "Thu Sep 10" })
   })
 
@@ -78,16 +78,16 @@ describe("schedule changes come from the schedule rows", () => {
     const after = schedule({ id: "s2", startDate: day(9, 15), defaultClientRate: 475 })
     const [sep] = history([], [before, after]).filter(m => m.key === "2026-09")
     expect(sep.events).toEqual([
-      { iso: "2026-09-15", date: "Sep 15", tag: "RATE", title: "Rate changed", sub: "· 1440 23rd St · $450 → $475 a clean" },
+      { iso: "2026-09-15", date: "Sep 15", tag: "RATE", title: "Rate changed", sub: ", 1440 23rd St, $450 → $475 a clean" },
     ])
   })
 
   it("names a cleaner change and a pattern change", () => {
     const before = schedule({ endDate: day(9, 14) })
     const after = schedule({ id: "s2", startDate: day(9, 15), cleanerName: "Marcia", daysOfWeek: "[1]" })
-    const titles = history([], [before, after]).find(m => m.key === "2026-09")!.events.map(e => `${e.title} ${e.sub}`)
-    expect(titles).toContain("Cleaner changed · 1440 23rd St · Ricardo → Marcia")
-    expect(titles).toContain("Schedule changed · 1440 23rd St · Weekly · Thursday → Weekly · Monday")
+    const titles = history([], [before, after]).find(m => m.key === "2026-09")!.events.map(e => `${e.title}${e.sub}`)
+    expect(titles).toContain("Cleaner changed, 1440 23rd St, Ricardo → Marcia")
+    expect(titles).toContain("Schedule changed, 1440 23rd St, Weekly, Thursday → Weekly, Monday")
   })
 
   it("shows a pause and the resumption, not an end and a new start", () => {
@@ -95,7 +95,7 @@ describe("schedule changes come from the schedule rows", () => {
     const resumed = schedule({ id: "s2", startDate: day(9, 21) })
     const sep = history([], [paused, resumed]).find(m => m.key === "2026-09")!
     expect(sep.events.map(e => e.title)).toEqual(["Service resumed", "Paused"])
-    expect(sep.events[1].sub).toBe("· 1440 23rd St · until Sep 20")
+    expect(sep.events[1].sub).toBe(", 1440 23rd St, until Sep 20")
   })
 
   it("says when a schedule ended for good", () => {
@@ -108,7 +108,7 @@ describe("one-time services and notes", () => {
   it("lists a one-time service by its add-on, with where, who and what it cost", () => {
     const extra = job(day(9, 12), { scheduleId: null, addOnNames: ["Carpet shampoo"], clientRate: 250, cleanerName: "Ana" })
     const sep = history([extra]).find(m => m.key === "2026-09")!
-    expect(sep.events[0]).toMatchObject({ tag: "EXTRA", title: "Carpet shampoo completed", sub: "· 1440 23rd St · Ana · $250" })
+    expect(sep.events[0]).toMatchObject({ tag: "EXTRA", title: "Carpet shampoo completed", sub: ", 1440 23rd St, Ana, $250" })
     expect(sep.visitGroups).toEqual([])
   })
 

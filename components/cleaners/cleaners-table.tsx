@@ -191,7 +191,7 @@ export function CleanersTable({ period, onOpenProfile }: {
         throw new Error(err?.error || "Could not update the invoice")
       }
       showUndoToast(
-        on ? `Invoice marked in · ${account.clientName}` : `Invoice unmarked · ${account.clientName}`,
+        on ? `Invoice marked in: ${account.clientName}` : `Invoice unmarked: ${account.clientName}`,
         async () => {
           await setInvoiced(cleaner, account, job, !on)
         },
@@ -222,7 +222,7 @@ export function CleanersTable({ period, onOpenProfile }: {
         const err = await res.json().catch(() => null)
         throw new Error(err?.error || "Could not mark it paid")
       }
-      showUndoToast(`Paid ${formatCurrency(job.amount)} · ${payee.name}`, async () => {
+      showUndoToast(`Paid ${formatCurrency(job.amount)}, ${payee.name}`, async () => {
         await fetch(url, {
           method: "DELETE",
           headers: { "Content-Type": "application/json" },
@@ -243,9 +243,9 @@ export function CleanersTable({ period, onOpenProfile }: {
     const memo = zelleMemo(clientName, period)
     try {
       await navigator.clipboard.writeText(memo)
-      showSuccess(`Copied · "${memo}"`)
+      showSuccess(`Copied: "${memo}"`)
     } catch {
-      showError("Could not copy · your browser blocked clipboard access")
+      showError("Could not copy, your browser blocked clipboard access")
     }
   }
 
@@ -262,7 +262,7 @@ export function CleanersTable({ period, onOpenProfile }: {
         body: JSON.stringify({ isActive: false }),
       })
       if (!res.ok) throw new Error("Could not remove them")
-      showUndoToast(`Removed · ${payee.name}`, async () => {
+      showUndoToast(`Removed: ${payee.name}`, async () => {
         await fetch(`/api/subcontractors/${payee.id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -341,7 +341,7 @@ export function CleanersTable({ period, onOpenProfile }: {
                     {c.name}
                   </span>
                   <span className="whitespace-nowrap text-[11px] font-semibold text-[#9a9fa4]">
-                    {c.specialty ? `${c.specialty} · ` : ""}
+                    {c.specialty ? `${c.specialty}, ` : ""}
                     {c.unpaidJobs > 0 ? `${c.unpaidJobs} unpaid` : "all paid ✓"}
                   </span>
                 </span>
@@ -391,7 +391,7 @@ export function CleanersTable({ period, onOpenProfile }: {
                   <button
                     type="button"
                     onClick={e => { e.stopPropagation(); setConfirmRemove(c) }}
-                    title="Remove this cleaner · you can undo right after"
+                    title="Remove this cleaner. You can undo right after"
                     aria-label={`Remove ${c.name}`}
                     className="grid h-7 w-7 place-items-center rounded-[7px] text-[#b6bbc0] opacity-0 transition-opacity hover:text-[#d92d20] focus:opacity-100 group-hover:opacity-100"
                   >
@@ -407,8 +407,8 @@ export function CleanersTable({ period, onOpenProfile }: {
                   Consumables allowance{" "}
                   <span className="text-[10.5px] font-semibold text-[#b6bbc0]">
                     {c.supplies?.adhoc
-                      ? `${formatCurrency(c.supplies.allowance)}/mo · ${formatCurrency(c.supplies.adhoc)} bought on visits`
-                      : "supplies · not invoiced"}
+                      ? `${formatCurrency(c.supplies.allowance)}/mo, ${formatCurrency(c.supplies.adhoc)} bought on visits`
+                      : "supplies, not invoiced"}
                   </span>
                 </div>
                 {/* Deliberately blank: supplies are not gated on the client
@@ -446,9 +446,9 @@ export function CleanersTable({ period, onOpenProfile }: {
                         {a.clientName}{" "}
                         <span className="text-[10.5px] font-semibold text-[#b6bbc0]">
                           {perClean
-                            ? `${a.jobs.length} cleans · invoiced per clean`
-                            : `${a.jobs.length} cleans · one invoice`}
-                          {flat && " · flat monthly"}
+                            ? `${a.jobs.length} cleans, invoiced per clean`
+                            : `${a.jobs.length} cleans, one invoice`}
+                          {flat && ", flat monthly"}
                         </span>
                       </div>
 
@@ -462,7 +462,7 @@ export function CleanersTable({ period, onOpenProfile }: {
                       <div className="w-[104px] flex-none">
                         {!c.invoicesUs ? (
                           <span className="text-[11px] font-semibold text-[#c2c5c8]">
-                            n/a · doesn&rsquo;t invoice
+                            n/a, doesn&rsquo;t invoice
                           </span>
                         ) : perClean ? (
                           <button
@@ -548,7 +548,7 @@ export function CleanersTable({ period, onOpenProfile }: {
                               </span>
                             )}
                             {j.cancelled && (
-                              <span className="ml-1.5 text-[10.5px] text-[#b45309]">cancelled · gas fee</span>
+                              <span className="ml-1.5 text-[10.5px] text-[#b45309]">cancelled, gas fee</span>
                             )}
                           </div>
                           <span className="w-[86px] flex-none" />
@@ -680,7 +680,7 @@ export function CleanersTable({ period, onOpenProfile }: {
       </div>
       {query.trim() && (
         <span className="text-[12px] font-semibold text-[#8a8f93]">
-          {rows.length} cleaner{rows.length === 1 ? "" : "s"} ·{" "}
+          {rows.length} cleaner{rows.length === 1 ? "" : "s"},{" "}
           {rows.reduce((n, c) => n + c.accounts.length, 0)} matching accounts
         </span>
       )}
@@ -718,13 +718,13 @@ export function CleanersTable({ period, onOpenProfile }: {
         >
           Cleaner
           <span className="font-semibold normal-case tracking-normal text-[#b6bbc0]">
-            {sortBy === "jobs" ? "· by jobs" : "· A–Z"}
+            {sortBy === "jobs" ? "(by jobs)" : "(A–Z)"}
           </span>
         </button>
         <div className="w-[86px] flex-none">Client paid us?</div>
         <div
           className="w-[104px] flex-none"
-          title="Cleaners send an invoice for each account · open a row to check them off one by one"
+          title="Cleaners send an invoice for each account. Open a row to check them off one by one"
         >
           Did they send us an invoice?
         </div>
@@ -744,7 +744,7 @@ export function CleanersTable({ period, onOpenProfile }: {
         <div className="px-6 py-[52px] text-center">
           {query.trim() ? (
             <div className="text-[13px] text-[#8a8f93]">
-              Nothing matches &ldquo;{query.trim()}&rdquo; &middot; check the spelling or try the
+              Nothing matches &ldquo;{query.trim()}&rdquo;. Check the spelling or try the
               cleaner&rsquo;s name.
             </div>
           ) : (
@@ -787,9 +787,9 @@ export function CleanersTable({ period, onOpenProfile }: {
       {data && (rows.length > 0 || vendorRows.length > 0) && (
         <div className="flex items-center gap-3 bg-[#fafaf8] px-5 py-3 text-[12px] font-bold">
           <div className="min-w-0 flex-1 text-[#6b6f73]">
-            Total · {rows.length} cleaner{rows.length === 1 ? "" : "s"}
-            {vendorRows.length > 0 && ` · ${vendorRows.length} vendor${vendorRows.length === 1 ? "" : "s"}`}
-            {" · "}{data.totals.unpaidJobs} unpaid jobs
+            Total: {rows.length} cleaner{rows.length === 1 ? "" : "s"}
+            {vendorRows.length > 0 && `, ${vendorRows.length} vendor${vendorRows.length === 1 ? "" : "s"}`}
+            {", "}{data.totals.unpaidJobs} unpaid jobs
           </div>
           <span className="w-[86px] flex-none" />
           <span className="w-[104px] flex-none" />
@@ -837,7 +837,7 @@ export function CleanersTable({ period, onOpenProfile }: {
           <div className="text-[16px] font-extrabold">Remove {confirmRemove.name}?</div>
           <div className="mt-2 text-[13px] leading-[1.55] text-[#6b6f73]">
             Their profile, pay schedule and unpaid jobs come off this page. Payments you already
-            logged stay in your records &middot; and you can undo right after.
+            logged stay in your records, and you can undo right after.
           </div>
           <div className="mt-5 flex justify-end gap-2">
             <button

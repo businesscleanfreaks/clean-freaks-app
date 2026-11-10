@@ -29,12 +29,12 @@ describe("needsConfirmation", () => {
 describe("confirmationText", () => {
   it("names the single change rather than counting it", () => {
     expect(confirmationText([adj({ label: "Courtesy credit", amount: -50 })]))
-      .toBe("I confirm the courtesy credit · credit of $50.00 is correct.")
+      .toBe("I confirm the courtesy credit, credit of $50.00 is correct.")
   })
 
   it("says charge for a positive amount", () => {
     expect(confirmationText([adj({ label: "Extra clean", amount: 120 })]))
-      .toBe("I confirm the extra clean · charge of $120.00 is correct.")
+      .toBe("I confirm the extra clean, charge of $120.00 is correct.")
   })
 
   it("includes the service day when there is one", () => {
@@ -53,11 +53,11 @@ describe("confirmationText", () => {
 
   it("survives a blank label without printing an empty gap", () => {
     expect(confirmationText([adj({ label: "", amount: -20 })]))
-      .toBe("I confirm the change · credit of $20.00 is correct.")
+      .toBe("I confirm the change, credit of $20.00 is correct.")
   })
 })
 
-describe("confirmBlockedReason · Josh chose the blocking version", () => {
+describe("confirmBlockedReason, Josh chose the blocking version", () => {
   it("lets a routine invoice through with no confirmation asked", () => {
     expect(confirmBlockedReason([], false)).toBeNull()
   })
@@ -70,7 +70,7 @@ describe("confirmBlockedReason · Josh chose the blocking version", () => {
     expect(confirmBlockedReason([adj()], true)).toBeNull()
   })
 
-  it("asks for approval first · ticking is meaningless while rows are unreviewed", () => {
+  it("asks for approval first, ticking is meaningless while rows are unreviewed", () => {
     expect(confirmBlockedReason([adj({ approved: false })], true))
       .toBe("Approve 1 change before sending")
   })

@@ -149,19 +149,19 @@ describe('reminderStage', () => {
 
 describe('fillReminderTemplate', () => {
   it('fills every token, including repeats', () => {
-    const out = fillReminderTemplate('#NUM · AMT · DUE · DAYS days · again #NUM', {
+    const out = fillReminderTemplate('#NUM, AMT, DUE, DAYS days, again #NUM', {
       invoiceNumber: 'INV-1',
       amount: '$1,342.00',
       due: 'Aug 12',
       days: 7,
     })
-    expect(out).toBe('#INV-1 · $1,342.00 · Aug 12 · 7 days · again #INV-1')
+    expect(out).toBe('#INV-1, $1,342.00, Aug 12, 7 days, again #INV-1')
   })
 })
 
 describe('replySubject', () => {
   it('threads onto the original subject', () => {
-    expect(replySubject('Invoice · Burbank · June', 'x')).toBe('Re: Invoice · Burbank · June')
+    expect(replySubject('Invoice, Burbank, June', 'x')).toBe('Re: Invoice, Burbank, June')
   })
 
   it('does not stack Re: on a subject that already has one', () => {

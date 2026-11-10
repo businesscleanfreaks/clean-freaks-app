@@ -290,7 +290,7 @@ export function ProfileView({ client: initialClient, onDataChange }: { client: C
                       <div style={{ fontSize: 18, fontWeight: 800, marginTop: 8, letterSpacing: "-0.01em", lineHeight: 1.2 }}>
                         {SHORT_DAYS[dayOf(next.date).getUTCDay()]}, {SHORT_MONTHS[dayOf(next.date).getUTCMonth()]} {dayOf(next.date).getUTCDate()}
                       </div>
-                      <div style={{ fontSize: 13, color: "#bcd8c8", marginTop: 3 }}>{jobTime(next)} · {next.locationName}</div>
+                      <div style={{ fontSize: 13, color: "#bcd8c8", marginTop: 3 }}>{jobTime(next)}, {next.locationName}</div>
                       <div style={{ display: "flex", alignItems: "center", gap: 7, marginTop: 12 }}>
                         <span style={{ width: 20, height: 20, borderRadius: "50%", background: cleanerHex(next.subcontractor?.name), color: "#fff", fontSize: 9, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
                           {(next.subcontractor?.name ?? next.vendor?.name ?? "?").trim()[0]?.toUpperCase()}
@@ -471,7 +471,7 @@ function OneTimeServices({
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{x.addOnServices?.[0]?.description ?? "One-time clean"}</div>
                 <div style={{ fontSize: 11.5, color: C.muted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                  {x.locationName}{x.subcontractor?.name || x.vendor?.name ? ` · ${x.subcontractor?.name ?? x.vendor?.name}` : ""}
+                  {x.locationName}{x.subcontractor?.name || x.vendor?.name ? `, ${x.subcontractor?.name ?? x.vendor?.name}` : ""}
                 </div>
               </div>
               <span style={{ fontSize: 10.5, fontWeight: 800, padding: "2px 8px", borderRadius: 6, background: chip.bg, color: chip.fg }}>{chip.label}</span>
@@ -487,7 +487,7 @@ function OneTimeServices({
         {rows.length === 0 && <div style={{ fontSize: 12.5, color: C.muted, padding: "12px 0 6px" }}>No one-time services in {label}.</div>}
         <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0 4px", borderTop: `1px solid ${C.hair}`, fontSize: 11.5, color: C.muted }}>
           <span style={{ fontVariantNumeric: "tabular-nums" }}>
-            {live.length > 0 ? `${label} · ${live.length} service${live.length === 1 ? "" : "s"} · ${money(live.reduce((s, x) => s + (x.clientRate || 0), 0))}` : ""}
+            {live.length > 0 ? `${label}, ${live.length} service${live.length === 1 ? "" : "s"}, ${money(live.reduce((s, x) => s + (x.clientRate || 0), 0))}` : ""}
           </span>
           <span onClick={onHistory} style={{ marginLeft: "auto", fontWeight: 800, color: C.teal, cursor: "pointer" }}>Full History →</span>
         </div>

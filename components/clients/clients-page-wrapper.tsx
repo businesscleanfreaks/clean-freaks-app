@@ -131,7 +131,7 @@ function toRow(client: ClientData, today: Date): ListRow {
   const display = clientListDisplay(facts, today, month)
   const locationCount = client.locations.length
   const area = client.primaryArea || ""
-  const subLine = [locationCount > 1 ? `${locationCount} locations` : "", area].filter(Boolean).join(" · ")
+  const subLine = [locationCount > 1 ? `${locationCount} locations` : "", area].filter(Boolean).join(", ")
 
   return {
     id: client.id,
@@ -218,7 +218,7 @@ function NameBlock({ row, showCleaner = true }: { row: ListRow; showCleaner?: bo
         )}
         <div className="cfcl-narrow-only" style={{ alignItems: "center", gap: 6, marginTop: 2, minWidth: 0, fontSize: 12, color: "#5c574e" }}>
           {showCleaner && <span style={{ width: 7, height: 7, borderRadius: "50%", flex: "none", background: row.cleanerColor }} />}
-          <span className="cfcl-ellipsis">{showCleaner ? `${row.cleaner} · ${row.schedule}` : row.schedule}</span>
+          <span className="cfcl-ellipsis">{showCleaner ? `${row.cleaner}, ${row.schedule}` : row.schedule}</span>
         </div>
       </div>
     </div>
@@ -416,7 +416,7 @@ function MapView({ rows, onOpen }: { rows: ListRow[]; onOpen: (id: string) => vo
       <div className="cfcl-map-canvas" style={{ flex: 1, position: "relative", background: "#eef1f0", minWidth: 0, isolation: "isolate" }}>
         <ClientsMap pins={mapPins} onOpen={onOpen} />
         <div style={{ position: "absolute", left: 56, top: 12, zIndex: 2, fontSize: 11, fontWeight: 800, letterSpacing: "0.05em", textTransform: "uppercase", color: "#7f8ea3", background: "#fff", padding: "5px 10px", borderRadius: 7, boxShadow: "0 1px 2px rgba(0,0,0,.08)", pointerEvents: "none" }}>
-          Greater Los Angeles{unplaced.length > 0 ? ` · ${unplaced.length} not on map` : ""}
+          Greater Los Angeles{unplaced.length > 0 ? `, ${unplaced.length} not on map` : ""}
         </div>
         {pins.length === 0 && (
           <div style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", zIndex: 2, background: "#fff", borderRadius: 12, padding: "18px 22px", textAlign: "center", color: "#8a857a", boxShadow: "0 6px 18px rgba(40,30,10,0.12)", maxWidth: 300, pointerEvents: "none" }}>
@@ -436,7 +436,7 @@ function MapView({ rows, onOpen }: { rows: ListRow[]; onOpen: (id: string) => vo
         ))}
         {unplaced.length > 0 && (
           <>
-            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: "0.05em", textTransform: "uppercase", color: "#8a857a", margin: "20px 0 4px" }}>Not on the map · {unplaced.length}</div>
+            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: "0.05em", textTransform: "uppercase", color: "#8a857a", margin: "20px 0 4px" }}>Not on the map, {unplaced.length}</div>
             <div style={{ fontSize: 11.5, color: "#8a857a", marginBottom: 8 }}>Add a city or ZIP to the address to place it.</div>
             {unplaced.map(({ client, location }) => (
               <div

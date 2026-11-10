@@ -2065,7 +2065,7 @@ export function CalendarView({ jobs: initialJobs, clients, subcontractors }: Cal
       const names = Array.from(filterBarClientIds).map(id => clients.find(c => c.id === id)?.name).filter(Boolean)
       if (names.length > 0) activeSummaryParts.push(names.join(", "))
     }
-    const activeSummaryText = activeSummaryParts.join(" · ")
+    const activeSummaryText = activeSummaryParts.join(", ")
 
     const navLabel = viewMode === 'month' ? 'month' : viewMode === 'day' ? 'day' : 'week'
     const desktopHeaderLabel = viewMode === 'day'
@@ -2490,7 +2490,7 @@ export function CalendarView({ jobs: initialJobs, clients, subcontractors }: Cal
       const timeRange = getJobTimeRange(job)
       const cleanerShort = getCleanerShort(performerName)
       const locationName = getCompactLocationName(job)
-      const title = `${timeRange} ${job.location.client.name}${performerName ? ` · ${performerName}` : ''}${job.location.name ? ` · ${job.location.name}` : ''}`
+      const title = `${timeRange} ${job.location.client.name}${performerName ? `, ${performerName}` : ''}${job.location.name ? `, ${job.location.name}` : ''}`
 
       const isDenseCard = compact || weekDensity === 'Dense'
       return (
@@ -2596,7 +2596,7 @@ export function CalendarView({ jobs: initialJobs, clients, subcontractors }: Cal
                           className={`h-7 cursor-pointer truncate rounded-md bg-white px-2 py-1.5 text-left text-[11px] font-bold leading-none text-[var(--cf-ink)] shadow-sm ring-1 ring-[var(--cf-rule)] ${isSelected ? 'ring-2 ring-[var(--cf-green)]' : ''}`}
                           style={{ borderLeft: `3px solid ${hex}`, opacity: isDimmed ? 0.3 : 1 }}
                         >
-                          TBD · {job.location.client.name}
+                          TBD, {job.location.client.name}
                         </button>
                       )
                     })}
@@ -2752,7 +2752,7 @@ export function CalendarView({ jobs: initialJobs, clients, subcontractors }: Cal
         <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-2">
           {groups.map(group => (
             <section key={group.dateKey} className="mb-3">
-              <h3 className="mb-1 px-0.5 text-[9.5px] font-bold uppercase tracking-[0.05em] text-[#a6afba]">{format(new Date(`${group.dateKey}T12:00:00`), 'EEEE · MMM d')}</h3>
+              <h3 className="mb-1 px-0.5 text-[9.5px] font-bold uppercase tracking-[0.05em] text-[#a6afba]">{format(new Date(`${group.dateKey}T12:00:00`), 'EEEE, MMM d')}</h3>
               <div className="space-y-1.5">
                 {group.jobs.map(job => {
                   const performerName = getPerformerName(job)
@@ -3038,7 +3038,7 @@ export function CalendarView({ jobs: initialJobs, clients, subcontractors }: Cal
                       const { hex } = getCleanerColorInfo(performerName);
                       const isDimmed = dimmedClientIds && !dimmedClientIds.has(job.location.client.id);
                       const isSelected = selectedJobIds.has(job.id);
-                      const tooltipText = `TBD ${job.location.client.name}${performerName ? ` · ${performerName}` : ''}${job.location.name ? ` · ${job.location.name}` : ''}`;
+                      const tooltipText = `TBD ${job.location.client.name}${performerName ? `, ${performerName}` : ''}${job.location.name ? `, ${job.location.name}` : ''}`;
 
                       return (
                         <div
@@ -3051,7 +3051,7 @@ export function CalendarView({ jobs: initialJobs, clients, subcontractors }: Cal
                             opacity: isDimmed ? 0.3 : 1,
                           }}
                         >
-                          TBD · {job.location.client.name}
+                          TBD, {job.location.client.name}
                         </div>
                       );
                     })}
@@ -3292,7 +3292,7 @@ export function CalendarView({ jobs: initialJobs, clients, subcontractors }: Cal
                           key={job.id}
                           job={job}
                           disabled={hasFinalInvoice(job.invoiceLineItems) || job.subcontractorPaid || Boolean((job as JobWithFullRelations & { vendorPaid?: boolean }).vendorPaid) || job.status === 'CANCELLED'}
-                          title={`${getCompactTime(tStr)} ${job.location.client.name}${performerName ? ` · ${performerName}` : ''}${job.location.name ? ` · ${job.location.name}` : ''}`}
+                          title={`${getCompactTime(tStr)} ${job.location.client.name}${performerName ? `, ${performerName}` : ''}${job.location.name ? `, ${job.location.name}` : ''}`}
                           onClick={(e) => { e.stopPropagation(); if (isSelectionMode) toggleJobSelection(job.id); else handleJobClick(job, e); }}
                           className={`absolute cursor-pointer overflow-hidden rounded-[5px] border text-left shadow-[0_1px_2px_rgba(15,23,42,0.08)] transition-[box-shadow,transform] hover:z-[90] hover:-translate-y-px hover:shadow-md focus:z-[90] focus:outline-none ${isSelected ? 'ring-2 ring-[var(--cf-green)]' : ''}`}
                           style={{
@@ -3556,7 +3556,7 @@ export function CalendarView({ jobs: initialJobs, clients, subcontractors }: Cal
                                         transition: 'opacity 0.2s ease',
                                       }}
                                     >
-                                      {timeDisplay && `${timeDisplay} `}{j.location.client.name}{cleanerInit ? ` · ${cleanerInit}` : ''}
+                                      {timeDisplay && `${timeDisplay} `}{j.location.client.name}{cleanerInit ? `, ${cleanerInit}` : ''}
                                       {isSpecialClean(j) && status !== 'cancelled' && <Star className="absolute right-1 top-1 h-2.5 w-2.5 fill-[#FCD34D] text-[#D97706]" />}
                                     </div>
                                   )
@@ -3656,8 +3656,8 @@ export function CalendarView({ jobs: initialJobs, clients, subcontractors }: Cal
                           </p>
                           <p style={{ fontSize: '12px', color: '#6B7280' }} className="truncate">
                             {job.location.name}
-                            {timeDisplay ? ` · ${timeDisplay}` : ''}
-                            {performerName ? ` · ${performerName}` : ' · Unassigned'}
+                            {timeDisplay ? `, ${timeDisplay}` : ''}
+                            {performerName ? `, ${performerName}` : ', Unassigned'}
                           </p>
                         </div>
                         <span

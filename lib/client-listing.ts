@@ -186,25 +186,25 @@ export function clientListDisplay(facts: ClientListFacts, today: Date, month: Cl
     case "paused":
       return {
         ...base,
-        scheduleLine: facts.scheduleText ? `Paused · was ${facts.scheduleText}` : "Paused",
+        scheduleLine: facts.scheduleText ? `Paused, was ${facts.scheduleText}` : "Paused",
         money: monthMoney,
         moneyMuted: !hasMonth,
-        rateSub: pausedWas(facts) ? `paused · ${pausedWas(facts)}` : "paused",
+        rateSub: pausedWas(facts) ? `paused, ${pausedWas(facts)}` : "paused",
       }
     case "trial":
       return {
         ...base,
-        scheduleLine: facts.scheduleText ? `Trial · ${facts.scheduleText}` : "Trial",
+        scheduleLine: facts.scheduleText ? `Trial, ${facts.scheduleText}` : "Trial",
         money: monthMoney,
         moneyMuted: false,
-        rateSub: isFlat ? "trial · flat monthly" : perClean ? `trial · ${perClean}` : "trial",
+        rateSub: isFlat ? "trial, flat monthly" : perClean ? `trial, ${perClean}` : "trial",
       }
     case "asneeded":
       return {
         ...base,
         scheduleLine: facts.nextVisit
-          ? `As-needed · next ${shortDay(facts.nextVisit)}`
-          : `As-needed · last ${shortDay(facts.lastVisit)}`,
+          ? `As-needed, next ${shortDay(facts.nextVisit)}`
+          : `As-needed, last ${shortDay(facts.lastVisit)}`,
         money: monthMoney,
         moneyMuted: !hasMonth,
         rateSub: perClean ?? (facts.lastThreeMonths > 0 ? `last 3 mo ${shortMoney(facts.lastThreeMonths)}` : "per visit"),
@@ -212,7 +212,7 @@ export function clientListDisplay(facts: ClientListFacts, today: Date, month: Cl
     case "inactive":
       return {
         ...base,
-        scheduleLine: facts.lastVisit ? `Inactive · last ${shortDay(facts.lastVisit)}` : "Inactive · not scheduled yet",
+        scheduleLine: facts.lastVisit ? `Inactive, last ${shortDay(facts.lastVisit)}` : "Inactive, not scheduled yet",
         money: monthMoney,
         moneyMuted: true,
         rateSub: "inactive",
@@ -222,7 +222,7 @@ export function clientListDisplay(facts: ClientListFacts, today: Date, month: Cl
 
 /** "17 clients · $23.5k billed this month" · client billing, not payout. */
 export function cleanerGroupMeta(clientCount: number, monthlyTotal: number): string {
-  return `${clientCount} ${clientCount === 1 ? "client" : "clients"} · ${shortMoney(monthlyTotal)} billed this month`
+  return `${clientCount} ${clientCount === 1 ? "client" : "clients"}, ${shortMoney(monthlyTotal)} billed this month`
 }
 
 /** Groups sorted by what they bill, largest first, with Unassigned last. */

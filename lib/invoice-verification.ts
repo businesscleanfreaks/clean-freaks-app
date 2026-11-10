@@ -50,9 +50,9 @@ export function deriveVerification(candidate: VerifiableCandidate): InvoiceVerif
   if (attention.length === 0) {
     if (candidate.billingType === 'PER_CLEAN') {
       const cleans = candidate.completedCount || candidate.jobCount
-      return { level: 'green', summary: `Verified · ${plural(cleans, 'clean')}, no changes.` }
+      return { level: 'green', summary: `Verified: ${plural(cleans, 'clean')}, no changes.` }
     }
-    return { level: 'green', summary: 'Verified · flat rate, no changes.' }
+    return { level: 'green', summary: 'Verified, flat rate, no changes.' }
   }
 
   // ── Yellow: summarise what changed ──
@@ -70,8 +70,8 @@ export function deriveVerification(candidate: VerifiableCandidate): InvoiceVerif
   const summary =
     parts.length === 0 && hasMissingEmail
       ? 'No email on file — add one before sending.'
-      : `Heads up · ${parts.join(', ')}${hasMissingEmail ? ' · no email on file' : ''}.`
+      : `Heads up: ${parts.join(', ')}${hasMissingEmail ? ', no email on file' : ''}.`
 
-  const detail = attention.map((e) => e.message).join(' · ')
+  const detail = attention.map((e) => e.message).join(', ')
   return { level: 'yellow', summary, detail }
 }

@@ -86,7 +86,7 @@ export function AddPayeeModal({ open, onClose, onAdded }: {
               w9 ? "W-9 on file" : null,
               payMethod.trim() ? `Paid by ${payMethod.trim()}` : null,
               ...kept.map(c => `${c.name.trim()}${c.role.trim() ? ` (${c.role.trim()})` : ""}`),
-            ].filter(Boolean).join(" · ") || null,
+            ].filter(Boolean).join(", ") || null,
           }
 
       const res = await fetch(url, {
@@ -147,7 +147,7 @@ export function AddPayeeModal({ open, onClose, onAdded }: {
         </div>
 
         <div className="mt-4 flex gap-[3px] rounded-[9px] bg-[#f0f0ec] p-[3px]">
-          {([["cleaner", "Cleaner"], ["vendor", "Vendor · specialty work"]] as const).map(([k, label]) => (
+          {([["cleaner", "Cleaner"], ["vendor", "Vendor, specialty work"]] as const).map(([k, label]) => (
             <button
               key={k}
               type="button"
@@ -191,7 +191,7 @@ export function AddPayeeModal({ open, onClose, onAdded }: {
               onChange={setPayMethod}
               options={PAY_METHOD_OPTIONS}
               placeholder="How you pay them"
-              hintFor={o => (o === "Zelle" && phone.trim() ? `· uses their number ${phone.trim()}` : null)}
+              hintFor={o => (o === "Zelle" && phone.trim() ? `(uses their number ${phone.trim()})` : null)}
             />
           </div>
 
@@ -199,7 +199,7 @@ export function AddPayeeModal({ open, onClose, onAdded }: {
             <span className="text-[10.5px] font-extrabold uppercase tracking-[0.05em] text-[#9aa0a4]">
               Points of contact
             </span>
-            <span className="text-[11.5px] font-semibold text-[#b6bbc0]">optional · who to text or call</span>
+            <span className="text-[11.5px] font-semibold text-[#b6bbc0]">optional, who to text or call</span>
           </div>
 
           {contacts.map((c, i) => (

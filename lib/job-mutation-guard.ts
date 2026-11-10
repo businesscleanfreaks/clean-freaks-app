@@ -148,5 +148,5 @@ export function describeBlocked(blocked: readonly BlockedJob[]): string {
   if (blocked.length === 0) return ""
   const reasons = [...new Set(blocked.map(b => b.reason))]
   const count = `${blocked.length} job${blocked.length === 1 ? "" : "s"}`
-  return `${count} left unchanged · ${reasons.join(" ")}`
+  return `${count} left unchanged, ${reasons.join(" ")}`
 }

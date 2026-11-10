@@ -13,8 +13,8 @@ describe("what the Clients map shows", () => {
     ])
     expect(pins.map(p => [p.location.id, p.label])).toEqual([
       ["l1", "Oakwood Pilates"],
-      ["l2", "Harborview Dental · Silver Lake"],
-      ["l3", "Harborview Dental · Echo Park"],
+      ["l2", "Harborview Dental, Silver Lake"],
+      ["l3", "Harborview Dental, Echo Park"],
     ])
     expect(unplaced).toEqual([])
   })

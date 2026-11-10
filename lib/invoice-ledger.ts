@@ -140,21 +140,21 @@ export function deriveKind(inv: LedgerSource): InvoiceKind {
 
 function deriveSubtext(inv: LedgerSource, status: LedgerStatus): string | null {
   // Track-only clients never receive an email, so say so before anything else.
-  if (inv.trackOnly && status !== "Sent: Paid") return "Track only · client pays on their own"
+  if (inv.trackOnly && status !== "Sent: Paid") return "Track only, client pays on their own"
   if (status === "Scheduled" && inv.scheduledSendAt) {
     return `Scheduled to send on ${shortDate(inv.scheduledSendAt)}`
   }
   if (status === "Billed externally" && inv.externallyBilledAt) {
     const when = shortDate(inv.externallyBilledAt)
     return inv.externallyBilledNote
-      ? `Billed outside the app on ${when} · ${inv.externallyBilledNote}`
+      ? `Billed outside the app on ${when}, ${inv.externallyBilledNote}`
       : `Billed outside the app on ${when}`
   }
   if (status === "Sent: Paid" && inv.paymentMethod) {
     const method = inv.paymentMethod.charAt(0) + inv.paymentMethod.slice(1).toLowerCase()
     // Copy rule: "·" separators, never em dashes.
     return inv.paymentReference
-      ? `Paid via ${method} · from “${inv.paymentReference}”`
+      ? `Paid via ${method}, from “${inv.paymentReference}”`
       : `Paid via ${method}`
   }
   return null

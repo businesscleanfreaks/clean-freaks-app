@@ -202,7 +202,7 @@ export function ProfileSidebar({ cleanerId, contacts, tax, notes, email, phone, 
         style={{ ...SHADOW, ...(tax.over1099Threshold && !tax.w9OnFile ? { borderColor: "#f0e0c0" } : {}) }}
       >
         <div className="flex items-center gap-2 border-b border-[#f0f0ed] px-4 py-3">
-          <span className={LABEL}>Tax · W-9 / 1099</span>
+          <span className={LABEL}>Tax, W-9 / 1099</span>
           <span
             className="ml-auto inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold"
             style={tax.w9OnFile
@@ -284,7 +284,7 @@ export function ProfileSidebar({ cleanerId, contacts, tax, notes, email, phone, 
               </div>
               {/* Said plainly, because someone will wonder where the rest went. */}
               <div className="text-[10.5px] text-[#9a9fa4]">
-                Only the last four digits are stored · that is all a 1099 needs.
+                Only the last four digits are stored, that is all a 1099 needs.
               </div>
               <div className="flex gap-2">
                 <button type="button" onClick={saveTax}
@@ -324,7 +324,7 @@ export function ProfileSidebar({ cleanerId, contacts, tax, notes, email, phone, 
               />
               <span style={{ color: tax.over1099Threshold ? "#b45309" : "#9a9fa4" }}>
                 {tax.over1099Threshold
-                  ? `Over the ${formatCurrency(tax.threshold)} threshold · 1099 due for ${tax.year}`
+                  ? `Over the ${formatCurrency(tax.threshold)} threshold, 1099 due for ${tax.year}`
                   : `Under the ${formatCurrency(tax.threshold)} 1099 threshold for ${tax.year}`}
               </span>
             </div>

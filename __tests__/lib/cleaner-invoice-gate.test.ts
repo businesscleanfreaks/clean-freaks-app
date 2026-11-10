@@ -126,7 +126,7 @@ describe("what the refusal says", () => {
       ],
       [],
     )
-    expect(describeGaps(result.gaps)).toBe("Bigco Offices · 2026-09, Corner Cafe · 2026-09")
+    expect(describeGaps(result.gaps)).toBe("Bigco Offices, 2026-09, Corner Cafe, 2026-09")
   })
 
   it("counts the work behind each gap", () => {

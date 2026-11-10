@@ -201,7 +201,7 @@ export function PayablesWorkspace() {
               <SummaryCard
                 label={`Total owed to ${payeeLabel} this month`}
                 value={monthTotal}
-                description={`${outstandingItemCount} unpaid item${outstandingItemCount === 1 ? "" : "s"} · ${list.length} ${payeeLabel}`}
+                description={`${outstandingItemCount} unpaid item${outstandingItemCount === 1 ? "" : "s"}, ${list.length} ${payeeLabel}`}
               />
             </section>
 
@@ -369,7 +369,7 @@ function PayeeLedger({
           <span className="min-w-0">
             <span className="block truncate text-[15px] font-extrabold group-hover:text-[var(--cf-green)]">{payable.name}</span>
             <span className="mt-0.5 block truncate text-[11px] font-medium text-stone-500">
-              {payable.accounts.length} item{payable.accounts.length === 1 ? "" : "s"} to pay · {payable.zelleEmail ? "Pay by Zelle" : "Payment details needed"}
+              {payable.accounts.length} item{payable.accounts.length === 1 ? "" : "s"} to pay, {payable.zelleEmail ? "Pay by Zelle" : "Payment details needed"}
             </span>
           </span>
         </button>
@@ -419,7 +419,7 @@ function PayableRow({ payable, account, filter, isMarkingClientPaid, onOpenPayme
           <div className="truncate text-[13px] font-bold sm:text-[14px]">{accountDisplayName(account.clientName)}</div>
           <div className="mt-0.5 truncate text-[11px] sm:text-[12px]">
             <span className="font-bold" style={{ color: statusColor }}>{statusLabel}</span>
-            <span className="text-stone-500"> · {account.reason}</span>
+            <span className="text-stone-500">, {account.reason}</span>
           </div>
         </div>
       </div>
@@ -446,7 +446,7 @@ function PaidLedger({ entries, period, payeeLabel }: { entries: PaidEntry[]; per
   return (
     <section className="mt-4 overflow-hidden rounded-lg border border-[var(--cf-rule)] bg-white shadow-[var(--cf-panel-shadow)]">
       <div className="flex items-center justify-between border-b border-[var(--cf-rule-soft)] px-4 py-3 sm:px-5">
-        <div className="text-[11px] font-extrabold uppercase tracking-[0.06em] text-stone-500">{payeeLabel} paid · {formatMonthLabel(period)}</div>
+        <div className="text-[11px] font-extrabold uppercase tracking-[0.06em] text-stone-500">{payeeLabel} paid, {formatMonthLabel(period)}</div>
         <div className="text-[14px] font-extrabold tabular-nums text-[var(--cf-green)]">{formatCurrency(total)}</div>
       </div>
       {entries.length === 0 ? (
@@ -457,7 +457,7 @@ function PaidLedger({ entries, period, payeeLabel }: { entries: PaidEntry[]; per
             <span className="grid h-9 w-9 flex-none place-items-center rounded-lg text-[11px] font-extrabold text-white" style={{ background: avatarColor(entry.name) }}>{entry.initials}</span>
             <div className="min-w-0">
               <div className="truncate text-[14px] font-bold">{entry.name}</div>
-              <div className="truncate text-[11px] text-stone-500">{new Date(entry.datePaid).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}{entry.notes ? ` · ${entry.notes}` : ""}</div>
+              <div className="truncate text-[11px] text-stone-500">{new Date(entry.datePaid).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}{entry.notes ? `, ${entry.notes}` : ""}</div>
             </div>
           </div>
           <span className="text-right text-[14px] font-extrabold tabular-nums text-[var(--cf-green)]">{formatCurrency(entry.amount)}</span>
@@ -484,7 +484,7 @@ function DirectorySection({ payees, label, onOpen }: { payees: Payable[]; label:
   return (
     <div className="overflow-hidden rounded-lg border border-[var(--cf-rule)] bg-white shadow-[var(--cf-panel-shadow)]">
       <button onClick={() => setOpen((value) => !value)} className="flex w-full items-center justify-between px-4 py-3 text-left text-[12px] font-bold text-stone-600 hover:bg-[var(--cf-surface-hover)] sm:px-5">
-        <span>All {label} <span className="font-medium text-stone-400">· {payees.length} with nothing owed</span></span>
+        <span>All {label}<span className="font-medium text-stone-400">, {payees.length} with nothing owed</span></span>
         <ChevronDown size={15} className={`transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (

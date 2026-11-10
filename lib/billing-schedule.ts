@@ -108,5 +108,5 @@ export function locationPillLabel(row: BillingScheduleRow): string | null {
   if (row.locationCount < 2) return null
   return row.separateLocationInvoices
     ? "Separate invoices"
-    : `One combined invoice · ${row.locationCount} locations`
+    : `One combined invoice, ${row.locationCount} locations`
 }

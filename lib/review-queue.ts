@@ -76,8 +76,8 @@ export function stepQueue<T extends QueueItem>(
  * means checking the schedule.
  */
 export const QUEUE_GROUP_PHRASES = {
-  FLAT_RATE: "Flat rate · quick check",
-  PER_CLEAN: "Per-clean · check the schedule",
+  FLAT_RATE: "Flat rate, quick check",
+  PER_CLEAN: "Per-clean, check the schedule",
 } as const
 
 export function queueGroupPhrase(billingType: string | null | undefined): string {

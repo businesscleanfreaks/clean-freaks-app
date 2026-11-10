@@ -193,8 +193,8 @@ function BillingSettings({ state }: { state: ClientDetailState }) {
         <div style={{ borderTop: `1px solid ${C.hair}`, paddingTop: 16 }}>
           <SettingLabel>How they pay</SettingLabel>
           <div style={{ display: "flex", gap: 6 }}>
-            <Chip on={delivery === "EMAIL"} onPick={() => delivery !== "EMAIL" && patch({ delivery: "EMAIL" }, "Saved · invoices will be emailed")}>Send invoices</Chip>
-            <Chip on={delivery === "TRACK_ONLY"} onPick={() => delivery !== "TRACK_ONLY" && patch({ delivery: "TRACK_ONLY" }, "Saved · no invoice emails")}>Charge directly</Chip>
+            <Chip on={delivery === "EMAIL"} onPick={() => delivery !== "EMAIL" && patch({ delivery: "EMAIL" }, "Saved, invoices will be emailed")}>Send invoices</Chip>
+            <Chip on={delivery === "TRACK_ONLY"} onPick={() => delivery !== "TRACK_ONLY" && patch({ delivery: "TRACK_ONLY" }, "Saved, no invoice emails")}>Charge directly</Chip>
           </div>
           <div style={{ fontSize: 11.5, color: C.muted, marginTop: 7, lineHeight: 1.45 }}>
             {delivery === "TRACK_ONLY" ? "Zelle or card, no invoice is emailed. What they owe is still tracked." : "Emailed invoice, net terms."}
@@ -257,7 +257,7 @@ function BillingSettings({ state }: { state: ClientDetailState }) {
             </div>
           ))}
           {recips && recips.recipients.length === 0 && (
-            <div style={{ fontSize: 12.5, color: C.amber, fontWeight: 700, padding: "4px 0" }}>No email on file · invoices can&apos;t be sent yet.</div>
+            <div style={{ fontSize: 12.5, color: C.amber, fontWeight: 700, padding: "4px 0" }}>No email on file, invoices can&apos;t be sent yet.</div>
           )}
           <select
             value=""
@@ -266,8 +266,8 @@ function BillingSettings({ state }: { state: ClientDetailState }) {
             style={{ width: "100%", boxSizing: "border-box", marginTop: 8, fontSize: 12, fontWeight: 700, padding: "8px 10px", border: "1.5px dashed #d8d0c0", borderRadius: 9, background: "#fff", color: C.teal, cursor: "pointer", fontFamily: "inherit" }}
           >
             <option value="">+ Add recipient</option>
-            {(recips?.available ?? []).map(c => <option key={c.id} value={c.id}>{c.name} · {c.email}</option>)}
-            <option value="__new">Someone new · create a contact…</option>
+            {(recips?.available ?? []).map(c => <option key={c.id} value={c.id}>{c.name}, {c.email}</option>)}
+            <option value="__new">Someone new, create a contact…</option>
           </select>
           <div style={{ fontSize: 11, color: "#a89f8c", marginTop: 8, lineHeight: 1.45 }}>
             The first person is greeted in the email; the rest are cc&apos;d.

@@ -86,7 +86,7 @@ describe("when the work no longer matches the invoice", () => {
     expect(decision.reason).toBe("schedule-mismatch")
   })
 
-  it("does not discard it · a person still needs to decide", () => {
+  it("does not discard it, a person still needs to decide", () => {
     expect(decideScheduledSend(due({ scheduleMatches: false })).action).not.toBe("discard")
   })
 })

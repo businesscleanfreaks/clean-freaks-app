@@ -58,7 +58,7 @@ export function ContactsCard({
       <div style={{ padding: "0 16px 8px" }}>
         {shown.map((c, i) => {
           const gets = !!c.email && onInvoice.has(c.email.toLowerCase())
-          const role = [c.billingRole, gets ? "invoices" : null].filter(Boolean).join(" · ")
+          const role = [c.billingRole, gets ? "invoices" : null].filter(Boolean).join(", ")
           return (
             <div
               key={c.id}
@@ -257,7 +257,7 @@ export function ContactEditor({
               <option value={OTHER}>Other role…</option>
             </select>
             {roleChoice === OTHER && (
-              <input autoFocus className="cfp-input" value={roleText} onChange={e => setRoleText(e.target.value)} placeholder="Their role · e.g. Regional Manager" />
+              <input autoFocus className="cfp-input" value={roleText} onChange={e => setRoleText(e.target.value)} placeholder="Their role, e.g. Regional Manager" />
             )}
           </div>
         </Field>

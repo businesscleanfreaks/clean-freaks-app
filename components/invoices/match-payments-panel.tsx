@@ -115,7 +115,7 @@ export function MatchPaymentsPanel({ open, onClose, onMatched }: {
         <div className="flex items-start gap-3 border-b border-[#eef0f3] px-5 py-4">
           <div className="min-w-0 flex-1">
             <div className="text-[15px] font-extrabold tracking-[-0.01em] text-[#101828]">Match payments</div>
-            <div className="mt-0.5 text-[11.5px] text-[#7d8795]">Zelle · found in your bank&apos;s emails</div>
+            <div className="mt-0.5 text-[11.5px] text-[#7d8795]">Zelle, found in your bank&apos;s emails</div>
           </div>
           <span className="flex-none rounded-full bg-[#f3effb] px-2.5 py-1 text-[11px] font-extrabold text-[#6b46c1]">
             {matches.length} left
@@ -165,7 +165,7 @@ export function MatchPaymentsPanel({ open, onClose, onMatched }: {
                     <div className="mt-2 rounded-[11px] border border-[#cfe8d8] bg-[#f6fbf8] px-3.5 py-3">
                       <div className="text-[13.5px] font-bold text-[#101828]">{selected.suggestedInvoice.clientName}</div>
                       <div className="mt-0.5 text-[11.5px] text-[#7d8795]">
-                        {selected.suggestedInvoice.invoiceNumber} ·{" "}
+                        {selected.suggestedInvoice.invoiceNumber},{" "}
                         <span className="font-bold tabular-nums text-[#475467]">
                           {formatCurrency(selected.suggestedInvoice.totalAmount)}
                         </span>
@@ -177,7 +177,7 @@ export function MatchPaymentsPanel({ open, onClose, onMatched }: {
                         className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-[9px] bg-[#15793f] px-3 py-2 text-[12.5px] font-bold text-white transition-colors hover:bg-[#0f5a36] disabled:opacity-50"
                       >
                         {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" strokeWidth={2.6} />}
-                        Match · mark paid
+                        Match, mark paid
                       </button>
                     </div>
                   </>

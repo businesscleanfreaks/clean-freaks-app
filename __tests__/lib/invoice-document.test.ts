@@ -27,7 +27,7 @@ const visit = (id: string, amount: number, date: string) => ({
 describe("cleanDescription", () => {
   it("strips the trailing date range the builder appends", () => {
     expect(cleanDescription("Monthly Cleaning — Dordick Law — Sep 1 – Sep 30, 2026"))
-      .toBe("Monthly Cleaning · Dordick Law")
+      .toBe("Monthly Cleaning, Dordick Law")
   })
 
   it("strips a single trailing date", () => {
@@ -38,7 +38,7 @@ describe("cleanDescription", () => {
     // Josh's copy rule for the whole app.
     const out = cleanDescription("Carpet shampoo — deep clean")
     expect(out).not.toMatch(/[—–]/)
-    expect(out).toBe("Carpet shampoo · deep clean")
+    expect(out).toBe("Carpet shampoo, deep clean")
   })
 
   it("leaves an ordinary description alone", () => {
@@ -150,7 +150,7 @@ describe("per-clean rows", () => {
       ],
     })
     expect(rows).toHaveLength(2)
-    expect(rows[1].description).toBe("Carpet shampoo · deep clean")
+    expect(rows[1].description).toBe("Carpet shampoo, deep clean")
   })
 
   it("marks a credit so it can be coloured", () => {

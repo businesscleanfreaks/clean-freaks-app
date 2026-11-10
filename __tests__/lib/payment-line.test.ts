@@ -4,7 +4,7 @@ import { paymentLineDescription } from "@/lib/payment-line"
 describe("what a payment line says it paid for", () => {
   it("names the account and the day", () => {
     expect(paymentLineDescription({ name: "Bigco Offices", date: "2026-09-02T12:00:00.000Z" }))
-      .toBe("Bigco Offices \u00b7 Sep 2, 2026")
+      .toBe("Bigco Offices, Sep 2, 2026")
   })
 
   it("reads the date in the stored day, not the day before", () => {

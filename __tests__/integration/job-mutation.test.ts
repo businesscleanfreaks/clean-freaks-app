@@ -112,7 +112,7 @@ const bulk = (body: Record<string, unknown>) =>
 const invoiceTotal = async (id: string) =>
   (await prisma.invoice.findUniqueOrThrow({ where: { id } })).totalAmount
 
-describe('F02 · a time-only edit', () => {
+describe('F02, a time-only edit', () => {
   it('does not change the invoice total', async () => {
     // The reported defect: the draft refresh fired on startTime and rewrote
     // every line to the job's client rate, turning $125 into $200.
@@ -151,7 +151,7 @@ describe('F02 · a time-only edit', () => {
   })
 })
 
-describe('F02 · a rate change', () => {
+describe('F02, a rate change', () => {
   it('moves the cleaning line and leaves the add-on alone', async () => {
     const { job, addOn, invoice } = await seed({ withAddOn: true })
     await editJob(job.id, { clientRate: 140 })
@@ -168,7 +168,7 @@ describe('F02 · a rate change', () => {
   })
 })
 
-describe('F02 · a date change', () => {
+describe('F02, a date change', () => {
   it('moves the description and the service date together', async () => {
     // The old refresh changed the description and never the serviceDate, so a
     // line said one day and was filed under another.
@@ -186,7 +186,7 @@ describe('F02 · a date change', () => {
   })
 })
 
-describe('F03 · bulk assign', () => {
+describe('F03, bulk assign', () => {
   it('refuses to move a clean the cleaner has been paid for', async () => {
     // The individual route blocks this. The bulk route did it silently.
     const { job } = await seed()
@@ -237,7 +237,7 @@ describe('F03 · bulk assign', () => {
   })
 })
 
-describe('F03 · bulk cancel', () => {
+describe('F03, bulk cancel', () => {
   it('takes the clean off the draft invoice, as cancelling one does', async () => {
     // The reported defect: bulk cancel was a bare updateMany, so the client
     // kept being billed for work that was no longer happening.
@@ -282,7 +282,7 @@ describe('F03 · bulk cancel', () => {
   })
 })
 
-describe('F14 · converting to a one-off', () => {
+describe('F14, converting to a one-off', () => {
   const convert = (jobId: string, body: Record<string, unknown>) =>
     convertToOneTime(
       new Request('http://test/convert', { method: 'POST', body: JSON.stringify(body) }),

@@ -21,11 +21,11 @@ describe("the schedule headline", () => {
     scheduleHeadline({ frequency, daysOfWeek, monthlyPattern, startDate: day(7, 9) })
 
   it("names whole days", () => {
-    expect(s("WEEKLY", "[4]")).toBe("Weekly · Thursday")
-    expect(s("BI_WEEKLY", "[1]")).toBe("Every 2 weeks · Monday")
-    expect(s("WEEKLY", "[2,5]")).toBe("2x weekly · Tuesday & Friday")
-    expect(s("WEEKLY", "[1,2,3,4,5]")).toBe("5x weekly · Monday–Friday")
-    expect(s("WEEKLY", "[1,3,5]")).toBe("3x weekly · Monday, Wednesday, Friday")
+    expect(s("WEEKLY", "[4]")).toBe("Weekly, Thursday")
+    expect(s("BI_WEEKLY", "[1]")).toBe("Every 2 weeks, Monday")
+    expect(s("WEEKLY", "[2,5]")).toBe("2x weekly, Tuesday & Friday")
+    expect(s("WEEKLY", "[1,2,3,4,5]")).toBe("5x weekly, Monday–Friday")
+    expect(s("WEEKLY", "[1,3,5]")).toBe("3x weekly, Monday, Wednesday, Friday")
   })
 
   it("calls every day of the week daily", () => {
@@ -34,13 +34,13 @@ describe("the schedule headline", () => {
 
   it("names the start day when no days were saved", () => {
     // Jul 9 2026 is a Thursday.
-    expect(s("EVERY_4_WEEKS", "[]")).toBe("Every 4 weeks · Thursday")
+    expect(s("EVERY_4_WEEKS", "[]")).toBe("Every 4 weeks, Thursday")
   })
 
   it("reads monthly patterns", () => {
-    expect(s("2X_MONTHLY", null, '{"weekday":1,"weeks":[1,3]}')).toBe("Twice a month · 1st & 3rd Monday")
-    expect(s("2X_MONTHLY", null, '{"type":"FIXED_DATES","dates":[7,21]}')).toBe("Twice a month · 7th & 21st")
-    expect(s("MONTHLY")).toBe("Monthly · 9th")
+    expect(s("2X_MONTHLY", null, '{"weekday":1,"weeks":[1,3]}')).toBe("Twice a month, 1st & 3rd Monday")
+    expect(s("2X_MONTHLY", null, '{"type":"FIXED_DATES","dates":[7,21]}')).toBe("Twice a month, 7th & 21st")
+    expect(s("MONTHLY")).toBe("Monthly, 9th")
   })
 })
 
@@ -87,7 +87,7 @@ describe("getting in", () => {
 
   it("copies where, how to get in, then notes", () => {
     expect(copyForCleaner("Main", "1 Main St", { gettingIn: "Code 4412", notes: "Alarm panel left" }))
-      .toBe("Main · 1 Main St\nCode 4412\n\nAlarm panel left")
+      .toBe("Main, 1 Main St\nCode 4412\n\nAlarm panel left")
   })
 })
 
@@ -100,16 +100,16 @@ const facts = (over: Partial<ClientListFacts> = {}): ClientListFacts => ({
 describe("the header", () => {
   it("shows this month for a recurring client", () => {
     expect(headerFigures("recurring", facts(), monthMoneyFrom({ revenue: 2690, cleanerCost: 1510 })))
-      .toMatchObject({ label: "This month", value: "$2,690", sub: "$1,180 margin · cleaners $1,510" })
+      .toMatchObject({ label: "This month", value: "$2,690", sub: "$1,180 margin, cleaners $1,510" })
   })
 
   it("shows this month for a trial and a paused client too", () => {
     // Josh, Oct 23: The Beehive (trial) and Natally (paused) showed no October
     // total while the Dashboard and the invoice had one.
     expect(headerFigures("trial", facts(), monthMoneyFrom({ revenue: 4375, cleanerCost: 3000 })))
-      .toMatchObject({ label: "This month · trial", value: "$4,375" })
+      .toMatchObject({ label: "This month, trial", value: "$4,375" })
     expect(headerFigures("paused", facts({ pausedNow: true, pausedMonthly: 475 }), monthMoneyFrom({ revenue: 569, cleanerCost: 475 })))
-      .toMatchObject({ label: "This month · paused", value: "$569" })
+      .toMatchObject({ label: "This month, paused", value: "$569" })
     expect(headerFigures("paused", facts({ pausedNow: true, pausedMonthly: 2050 }), monthMoneyFrom({ revenue: 0, cleanerCost: 0 })))
       .toMatchObject({ label: "Paused", value: "–", sub: "was $2,050/mo" })
     expect(headerFigures("paused", facts({ pausedNow: true, pausedMonthly: 1328, payType: "PER_CLEAN", rate: 569 }), monthMoneyFrom({ revenue: 0, cleanerCost: 0 })).sub)
@@ -132,8 +132,8 @@ describe("the header", () => {
   })
 
   it("describes the client under its name", () => {
-    expect(descriptorLine("recurring", facts(), 2, day(4, 1))).toBe("Monthly · 2 locations · Client since Apr 2026")
-    expect(descriptorLine("inactive", facts({ hasAnyVisits: false }), 1, day(9, 24))).toBe("Not scheduled yet · 1 location · Added Sep 2026")
+    expect(descriptorLine("recurring", facts(), 2, day(4, 1))).toBe("Monthly, 2 locations, Client since Apr 2026")
+    expect(descriptorLine("inactive", facts({ hasAnyVisits: false }), 1, day(9, 24))).toBe("Not scheduled yet, 1 location, Added Sep 2026")
   })
 })
 

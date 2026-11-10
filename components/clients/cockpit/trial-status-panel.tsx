@@ -135,7 +135,7 @@ export function TrialStatusPanel({
       <div className="px-5 pt-4 pb-3">
         <div className="flex items-center justify-between">
           <span className="text-[10px] font-semibold uppercase tracking-[0.06em]" style={{ color: urgent ? "#B45309" : "#1D4ED8" }}>
-            Trial{start && end ? ` · ${fmt(start)} – ${fmt(end)}` : ""}
+            Trial{start && end ? `, ${fmt(start)} – ${fmt(end)}` : ""}
           </span>
           <span className="text-[12px] font-bold" style={{ color: urgent ? "#B45309" : "#1D4ED8" }}>{statusLabel}</span>
         </div>

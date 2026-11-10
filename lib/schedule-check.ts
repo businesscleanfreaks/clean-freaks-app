@@ -61,18 +61,18 @@ export function cadenceLabel({ cleanDays, cancelledDays = [], year, month }: Cad
 
   const joined = joinDays(weekdays.map(w => DAY_NAMES[w]))
   const hitEvery = weekdays.every(w => (perWeekday.get(w) ?? 0) >= occurrencesOfWeekday(year, month, w))
-  if (hitEvery) return `Weekly · ${joined}`
+  if (hitEvery) return `Weekly, ${joined}`
 
   const everyOther = weekdays.every(w => {
     const hits = perWeekday.get(w) ?? 0
     return hits >= 2 && hits < occurrencesOfWeekday(year, month, w)
   })
-  if (everyOther) return `Every other week · ${joined}`
+  if (everyOther) return `Every other week, ${joined}`
 
   // Josh, 2026-09-08: an irregular month reads as a rate, not as a sentence
   // about one month. "4 visits in September" invited the question "and in
   // October?"; "4 visits/month" answers it.
-  return `${days.length} visit${days.length === 1 ? "" : "s"}/month · ${joined}`
+  return `${days.length} visit${days.length === 1 ? "" : "s"}/month, ${joined}`
 }
 
 /** Header count: "9 cleans done", or "7 of 9 cleans done" when some fell out. */

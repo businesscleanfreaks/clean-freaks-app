@@ -124,12 +124,12 @@ describe("what each row says", () => {
     // Natally: $569 a clean every other week. An average month ($1,328) is an
     // estimate no sheet shows, so a per-clean client shows its clean price.
     const d = clientListDisplay(facts({ pausedNow: true, pausedMonthly: 1328, payType: "PER_CLEAN", rate: 569, scheduleText: "Bi-Weekly: Fri" }), TODAY, month(569, 1))
-    expect(d.scheduleLine).toBe("Paused · was Bi-Weekly: Fri")
+    expect(d.scheduleLine).toBe("Paused, was Bi-Weekly: Fri")
     expect(d.money).toBe("$569")
     expect(d.moneyMuted).toBe(false)
-    expect(d.rateSub).toBe("paused · was $569/clean")
+    expect(d.rateSub).toBe("paused, was $569/clean")
     const flat = clientListDisplay(facts({ pausedNow: true, pausedMonthly: 1200, payType: "FLAT_RATE", rate: 1200 }), TODAY, month(0))
-    expect(flat.rateSub).toBe("paused · was $1,200/mo")
+    expect(flat.rateSub).toBe("paused, was $1,200/mo")
   })
 
   it("greys out a paused client with nothing this month", () => {
@@ -141,12 +141,12 @@ describe("what each row says", () => {
   it("shows a trial's month", () => {
     const d = clientListDisplay(facts({ isTrial: true, payType: "FLAT_RATE", visitRate: 4375 }), TODAY, month(4375, 14))
     expect(d.money).toBe("$4,375")
-    expect(d.rateSub).toBe("trial · flat monthly")
+    expect(d.rateSub).toBe("trial, flat monthly")
   })
 
   it("names the next visit for an as-needed client, with its price per clean", () => {
     const d = clientListDisplay(facts({ hasAnyVisits: true, payType: "PER_CLEAN", nextVisit: day(10, 3), visitRate: 250, lastThreeMonths: 1200 }), TODAY, month(250))
-    expect(d.scheduleLine).toBe("As-needed · next Oct 3")
+    expect(d.scheduleLine).toBe("As-needed, next Oct 3")
     expect(d.money).toBe("$250")
     expect(d.rateSub).toBe("$250/clean")
   })
@@ -160,32 +160,32 @@ describe("what each row says", () => {
 
   it("falls back to the last visit when nothing is booked", () => {
     const d = clientListDisplay(facts({ hasAnyVisits: true, lastVisit: day(8, 14) }), TODAY, NONE)
-    expect(d.scheduleLine).toBe("As-needed · last Aug 14")
+    expect(d.scheduleLine).toBe("As-needed, last Aug 14")
     expect(d.rateSub).toBe("per visit")
   })
 
   it("says a brand-new client has not been scheduled yet", () => {
     const d = clientListDisplay(facts(), TODAY, NONE)
-    expect(d.scheduleLine).toBe("Inactive · not scheduled yet")
+    expect(d.scheduleLine).toBe("Inactive, not scheduled yet")
     expect(d.moneyMuted).toBe(true)
   })
 
   it("names the last visit for a lapsed client", () => {
     const d = clientListDisplay(facts({ hasAnyVisits: true, lastVisit: day(3, 3) }), TODAY, NONE)
-    expect(d.scheduleLine).toBe("Inactive · last Mar 3")
+    expect(d.scheduleLine).toBe("Inactive, last Mar 3")
   })
 
   it("reads visit dates as days, not instants", () => {
     // Stored at noon UTC; formatted in the server's zone they would slide.
     const d = clientListDisplay(facts({ hasAnyVisits: true, nextVisit: "2026-10-01T12:00:00.000Z" }), TODAY, NONE)
-    expect(d.scheduleLine).toBe("As-needed · next Oct 1")
+    expect(d.scheduleLine).toBe("As-needed, next Oct 1")
   })
 })
 
 describe("the cleaner groups", () => {
   it("describe client billing, not the cleaner's pay", () => {
-    expect(cleanerGroupMeta(17, 23480)).toBe("17 clients · $23.5k billed this month")
-    expect(cleanerGroupMeta(1, 840)).toBe("1 client · $840 billed this month")
+    expect(cleanerGroupMeta(17, 23480)).toBe("17 clients, $23.5k billed this month")
+    expect(cleanerGroupMeta(1, 840)).toBe("1 client, $840 billed this month")
   })
 
   it("sort by what they bill, with Unassigned last", () => {

@@ -200,7 +200,7 @@ export async function GET(request: NextRequest) {
         date: job.date.toISOString(),
         detail: [job.schedule?.frequency?.replaceAll("_", " "), job.location.client.preferredPaymentMethod || "Invoice"]
           .filter(Boolean)
-          .join(" · "),
+          .join(", "),
       }))
 
     // An extra clean for a recurring client, done by a cleaner, goes on that

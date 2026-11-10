@@ -181,8 +181,8 @@ describe('flat-rate proration reliability', () => {
   })
 })
 
-describe('B2 · a clean moved to a different day in the same month', () => {
-  it('is not credited as missed · the clean happened', async () => {
+describe('B2, a clean moved to a different day in the same month', () => {
+  it('is not credited as missed, the clean happened', async () => {
     // Expected Mondays May 4, 11, 18, 25. The clean on the 11th is moved to
     // the 12th · still done, still in the month, same schedule. Matching
     // expected dates to actual ones by EXACT DATE leaves the 11th unmatched
@@ -223,7 +223,7 @@ describe('B2 · a clean moved to a different day in the same month', () => {
   })
 })
 
-describe('B3 · a schedule that changed day partway through the month', () => {
+describe('B3, a schedule that changed day partway through the month', () => {
   it('does not credit the cleans done on the new day', async () => {
     // Weekly Monday until the 14th, weekly Tuesday from the 15th · a "change
     // going forward". Expected dates were computed from the EARLIEST interval

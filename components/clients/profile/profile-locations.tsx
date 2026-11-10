@@ -71,7 +71,7 @@ export function LocationsCard({
     <div style={{ background: "#fff", border: `1px solid ${C.mintBorder}`, borderRadius: 14, marginTop: 6, overflow: "hidden" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 20px", background: C.mint }}>
         <span style={{ fontSize: 15, fontWeight: 800, letterSpacing: "-0.01em", color: C.mintTitle }}>
-          Locations{client.locations.length > 1 ? ` · ${client.locations.length}` : ""}
+          Locations{client.locations.length > 1 ? `, ${client.locations.length}` : ""}
         </span>
         <span style={{ marginLeft: "auto" }}>
           <AddButton label="Add Location" onClick={() => setLocationEditor({ id: null, name: "", address: "" })} />
@@ -394,7 +394,7 @@ function ScheduleCell({
         <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.03em", textTransform: "uppercase", color: C.muted }}>Cleaner</span>
         <span style={{ fontWeight: 700, color: C.sub, fontVariantNumeric: "tabular-nums" }}>
           {rateText(schedule.defaultSubcontractorRate, schedule.subcontractorPayType)}
-          {schedule.subcontractor?.name ? ` · ${schedule.subcontractor.name}` : ""}
+          {schedule.subcontractor?.name ? `, ${schedule.subcontractor.name}` : ""}
         </span>
       </div>
       {(schedule.recurringAddOnServices?.length ?? 0) > 0 && (
@@ -509,7 +509,7 @@ function AccessEditor({ state, location, onClose }: { state: ClientDetailState; 
 
   return (
     <Modal
-      title={`Getting in · ${location.name}`}
+      title={`Getting in: ${location.name}`}
       onClose={onClose}
       width={480}
       footer={
@@ -576,7 +576,7 @@ function ScheduleEditor({ state, editor, onClose }: { state: ClientDetailState; 
     }))
 
   return (
-    <Modal title={schedule ? `Schedule · ${location?.name ?? ""}` : `Set up a schedule · ${location?.name ?? ""}`} onClose={onClose} width={620}>
+    <Modal title={schedule ? `Schedule: ${location?.name ?? ""}` : `Set up a schedule: ${location?.name ?? ""}`} onClose={onClose} width={620}>
       {schedule && (
         <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
           {([

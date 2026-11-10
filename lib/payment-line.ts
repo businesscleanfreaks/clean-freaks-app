@@ -29,5 +29,5 @@ export function paymentLineDescription(work: {
   // anywhere far enough ahead of UTC. See lib/date-only.ts.
   const when = formatDateOnly(work.date, "MMM d, yyyy")
   if (!when) return name
-  return name ? `${name} \u00b7 ${when}` : when
+  return name ? `${name}, ${when}` : when
 }

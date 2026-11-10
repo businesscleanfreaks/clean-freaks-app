@@ -211,7 +211,7 @@ describe("building a client's facts", () => {
   })
 
   it("reads the trial marker the add-client flow writes", () => {
-    const { facts } = build({ notes: "TRIAL CLIENT · first visit Oct 2", schedules: [schedule()] })
+    const { facts } = build({ notes: "TRIAL CLIENT, first visit Oct 2", schedules: [schedule()] })
     expect(deriveClientStatus(facts, TODAY)).toBe("trial")
   })
 

@@ -57,7 +57,7 @@ describe("validateRecipients", () => {
     expect(validateRecipients([r("a", "Ann", "a@x.com", 0)])).toEqual([])
   })
 
-  it("refuses an empty list · every client needs somewhere to send the invoice", () => {
+  it("refuses an empty list, every client needs somewhere to send the invoice", () => {
     expect(validateRecipients([])).toEqual([
       { code: "NO_RECIPIENTS", message: "Every client needs at least one invoice recipient." },
     ])

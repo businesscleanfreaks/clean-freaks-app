@@ -132,7 +132,7 @@ export function NewInvoicePanel({ open, onClose, onCreated }: {
       showSuccess(
         mode === "paid" ? "Invoice recorded as paid"
           : mode === "draft" ? "Saved for later"
-            : "Invoice created · opening review",
+            : "Invoice created, opening review",
       )
       onCreated?.()
       onClose()
@@ -247,7 +247,7 @@ export function NewInvoicePanel({ open, onClose, onCreated }: {
                         <span className="block truncate text-[11.5px] text-[#98a2b3]">
                           {[c.cleanerName, c.lastInvoiceTotal != null ? `last ${formatCurrency(c.lastInvoiceTotal)}` : null]
                             .filter(Boolean)
-                            .join(" · ") || "No invoices yet"}
+                            .join(", ") || "No invoices yet"}
                         </span>
                       </span>
                     </button>
@@ -272,7 +272,7 @@ export function NewInvoicePanel({ open, onClose, onCreated }: {
                   <span className="block truncate text-[11.5px] text-[#5b6470]">
                     {[client.cleanerName, client.lastInvoiceTotal != null ? `last invoice ${formatCurrency(client.lastInvoiceTotal)}` : null]
                       .filter(Boolean)
-                      .join(" · ") || "No invoices yet"}
+                      .join(", ") || "No invoices yet"}
                   </span>
                 </span>
                 <button
@@ -291,7 +291,7 @@ export function NewInvoicePanel({ open, onClose, onCreated }: {
                 >
                   <Info size={15} className="mt-px flex-none" />
                   <span>
-                    This client is billed automatically · completed cleans are already invoiced on their
+                    This client is billed automatically, completed cleans are already invoiced on their
                     cadence. Use this only for extras like fees, supplies, or damage.
                   </span>
                 </div>

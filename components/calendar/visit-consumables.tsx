@@ -74,7 +74,7 @@ export function VisitConsumables({ jobId, cleanerName, locked }: {
       const bits: string[] = []
       if (billNum > 0) bits.push(`${formatCurrency(billNum)} on the next invoice`)
       if (payNum > 0 && first) bits.push(`${first} gets ${formatCurrency(payNum)} back`)
-      showSuccess(`Consumables · ${bits.join(" · ")}`)
+      showSuccess(`Consumables: ${bits.join(", ")}`)
       reset()
       mutate()
     } catch (e) {
@@ -132,7 +132,7 @@ export function VisitConsumables({ jobId, cleanerName, locked }: {
             {[
               e.billAmount > 0 ? `bill ${formatCurrency(e.billAmount)}` : null,
               e.paybackAmount > 0 ? `pay ${formatCurrency(e.paybackAmount)}` : null,
-            ].filter(Boolean).join(" · ")}
+            ].filter(Boolean).join(", ")}
           </span>
           {!locked && (
             <button

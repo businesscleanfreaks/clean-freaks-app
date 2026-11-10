@@ -104,7 +104,7 @@ export function preflight(input: PreflightInput): ComposeWarning[] {
       kind: "month",
       from: month,
       to: monthLabel,
-      text: `The email says "${month}" · this invoice is for ${monthLabel}.`,
+      text: `The email says "${month}", this invoice is for ${monthLabel}.`,
       fixLabel: `Use ${monthLabel}`,
     })
   }
@@ -124,7 +124,7 @@ export function preflight(input: PreflightInput): ComposeWarning[] {
       kind: "name",
       from: name,
       text: contactFirstName
-        ? `This mentions "${name}," who isn't this client · did you mean ${contactFirstName}?`
+        ? `This mentions "${name}," who isn't this client, did you mean ${contactFirstName}?`
         : `This mentions "${name}," who isn't this client.`,
     })
   }

@@ -49,7 +49,7 @@ export function rateForwardRefusal(intent: RateForwardIntent): RateForwardRefusa
   return {
     code: "FLAT_RATE_NEEDS_SCHEDULE_CHANGE",
     message:
-      "This client pays a flat monthly rate, so the monthly amount is read from the schedule for every month · " +
+      "This client pays a flat monthly rate, so the monthly amount is read from the schedule for every month, " +
       "changing it here would also re-price months that have not been sent yet. " +
       "Use the schedule's 'change going forward' instead, which ends the current rate and starts the new one from a date you choose.",
   }

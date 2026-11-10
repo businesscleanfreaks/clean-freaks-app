@@ -271,7 +271,7 @@ export async function POST(
         const when = job
           ? format(new Date(job.date), obligation.kind === 'SCHEDULE_MONTH' ? 'MMMM yyyy' : 'MMM d, yyyy')
           : obligation.period
-        return [obligation.key, `${client} · ${when}`]
+        return [obligation.key, `${client}, ${when}`]
       })
     )
 

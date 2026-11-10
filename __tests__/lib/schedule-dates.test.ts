@@ -165,7 +165,7 @@ describe('calculateScheduleDates — a schedule saved without days', () => {
     expect(defaultWeekday(start, anchor)).toBe(4)
     expect(defaultWeekday(start, null)).toBe(3)
     expect(scheduleHeadline({ frequency: 'EVERY_4_WEEKS', daysOfWeek: '[]', monthlyPattern: null, startDate: start, cadenceAnchor: anchor }))
-      .toBe('Every 4 weeks · Thursday')
+      .toBe('Every 4 weeks, Thursday')
     expect(scheduleWording('EVERY_4_WEEKS', '[]', null, start, anchor)).toBe('Every 4 Weeks: Thu')
   })
 })

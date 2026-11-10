@@ -42,16 +42,16 @@ describe("buildPayoutSummary", () => {
   it("becomes payable once the client has paid", () => {
     const s = buildPayoutSummary({ cleans: [clean(), clean()], invoiceStatus: "PAID" })!
     expect(s.state).toBe("ready")
-    expect(s.title).toBe("Amy · ready to pay")
-    expect(s.sub).toBe("Client paid · settle now")
+    expect(s.title).toBe("Amy, ready to pay")
+    expect(s.sub).toBe("Client paid, settle now")
     expect(s.amount).toBe(200)
     expect(shouldShowPayout(s)).toBe(true)
   })
 
-  it("says pay anyway when the client is late · the cleaner should not wait", () => {
+  it("says pay anyway when the client is late, the cleaner should not wait", () => {
     const s = buildPayoutSummary({ cleans: [clean()], invoiceStatus: "SENT", overdue: true })!
     expect(s.state).toBe("ready")
-    expect(s.sub).toBe("Client is late · pay anyway so they don't wait")
+    expect(s.sub).toBe("Client is late, pay anyway so they don't wait")
   })
 
   it("reports settled once every clean is paid", () => {

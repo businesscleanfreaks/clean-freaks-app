@@ -20,7 +20,7 @@ const rec = (over: Partial<ConsumableRecord> = {}): ConsumableRecord => ({
   ...over,
 })
 
-describe("consumableLinesFor · sent invoices never change", () => {
+describe("consumableLinesFor, sent invoices never change", () => {
   it("returns null for a SENT invoice, meaning leave it alone", () => {
     expect(consumableLinesFor("SENT", rec(), [])).toBeNull()
   })
@@ -47,7 +47,7 @@ describe("consumableLinesFor · sent invoices never change", () => {
     expect(consumableLinesFor("DRAFT", rec({ isActive: false }), [])).toEqual([])
   })
 
-  it("leaves a payback-only record off the invoice · nothing is charged", () => {
+  it("leaves a payback-only record off the invoice, nothing is charged", () => {
     expect(consumableLinesFor("DRAFT", rec({ billAmount: 0, paybackAmount: 15 }), [])).toEqual([])
   })
 
@@ -93,7 +93,7 @@ describe("cleanerAllowance", () => {
     expect(a.total).toBe(45)
   })
 
-  it("puts the standalone slice first · it is the one editable here", () => {
+  it("puts the standalone slice first, it is the one editable here", () => {
     const a = cleanerAllowance(
       [
         rec({ id: "y", clientId: "c1", paybackAmount: 20 }),
@@ -111,7 +111,7 @@ describe("cleanerAllowance", () => {
     expect(a.slices[0].clientName).toBe("Acme")
   })
 
-  it("ignores charge-only records · nothing is paid back", () => {
+  it("ignores charge-only records, nothing is paid back", () => {
     expect(cleanerAllowance([rec({ paybackAmount: 0 })]).total).toBe(0)
   })
 
@@ -119,7 +119,7 @@ describe("cleanerAllowance", () => {
     expect(cleanerAllowance([rec({ isActive: false })]).total).toBe(0)
   })
 
-  it("leaves ad-hoc out of the monthly allowance · it is not recurring money", () => {
+  it("leaves ad-hoc out of the monthly allowance, it is not recurring money", () => {
     expect(cleanerAllowance([rec({ kind: "ADHOC", paybackAmount: 30 })]).total).toBe(0)
   })
 })
@@ -147,7 +147,7 @@ describe("validateConsumable", () => {
     expect(validateConsumable({ bill: 0, payback: 15 })).toBeNull()
   })
 
-  it("allows paying back more than is charged · the business may absorb it", () => {
+  it("allows paying back more than is charged, the business may absorb it", () => {
     expect(validateConsumable({ bill: 10, payback: 25 })).toBeNull()
   })
 
@@ -178,16 +178,16 @@ describe("mirroredPayback", () => {
 describe("consumableSummary", () => {
   it("names both sides when both are set", () => {
     expect(consumableSummary(20, 20, "Marcia"))
-      .toBe("Client billed $20 · Marcia gets $20 with the next payout")
+      .toBe("Client billed $20, Marcia gets $20 with the next payout")
   })
 
   it("says explicitly that nothing is reimbursed", () => {
-    expect(consumableSummary(20, 0, "Marcia")).toBe("Client billed $20 · no reimbursement")
+    expect(consumableSummary(20, 0, "Marcia")).toBe("Client billed $20, no reimbursement")
   })
 
   it("says explicitly that the client is not billed", () => {
     expect(consumableSummary(0, 15, "Marcia"))
-      .toBe("Marcia gets $15 back · the client isn't billed")
+      .toBe("Marcia gets $15 back, the client isn't billed")
   })
 
   it("prompts when neither is set", () => {
@@ -199,6 +199,6 @@ describe("consumableSummary", () => {
   })
 
   it("keeps cents when they matter", () => {
-    expect(consumableSummary(12.5, 0, "Marcia")).toBe("Client billed $12.50 · no reimbursement")
+    expect(consumableSummary(12.5, 0, "Marcia")).toBe("Client billed $12.50, no reimbursement")
   })
 })

@@ -59,7 +59,7 @@ describe("validateDraft", () => {
     expect(validateDraft("c1", [line("", "350")]).map(p => p.code)).toContain("EMPTY_LINE")
   })
 
-  it("refuses a zero total · an invoice for nothing helps nobody", () => {
+  it("refuses a zero total, an invoice for nothing helps nobody", () => {
     expect(validateDraft("c1", [line("Supplies", "")]).map(p => p.code)).toContain("ZERO_TOTAL")
   })
 
@@ -72,7 +72,7 @@ describe("validateDraft", () => {
 })
 
 describe("toApiLineItems", () => {
-  it("trims descriptions and carries no job link · this work never hit the calendar", () => {
+  it("trims descriptions and carries no job link, this work never hit the calendar", () => {
     const [item] = toApiLineItems([line("  Deep clean  ", "$350")])
     expect(item.description).toBe("Deep clean")
     expect(item.amount).toBe(350)
@@ -89,7 +89,7 @@ describe("presets", () => {
     ])
   })
 
-  it("leaves Supplies unpriced · it is always per case", () => {
+  it("leaves Supplies unpriced, it is always per case", () => {
     expect(INVOICE_PRESETS.find(p => p.name === "Supplies")?.amount).toBeNull()
   })
 })

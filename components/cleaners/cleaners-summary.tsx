@@ -71,7 +71,7 @@ export function CleanersSummary({ totals, cleanerCount, payments }: {
             style={{ color: payments.length > 0 ? "#0b7a4e" : "#8a8f93" }}
           >
             {payments.length > 0
-              ? `${payments.length} payment${payments.length === 1 ? "" : "s"} · view`
+              ? `${payments.length} payment${payments.length === 1 ? "" : "s"}, view`
               : "No payments yet"}
             {payments.length > 0 && (
               <ChevronRight
@@ -90,7 +90,7 @@ export function CleanersSummary({ totals, cleanerCount, payments }: {
           <div className={LABEL}>Total owed this month</div>
           <div className={`${VALUE} text-[#101828]`}>{formatCurrency(owed)}</div>
           <div className="mt-[5px] truncate text-[11.5px] text-[#8a8f93]">
-            {totals.unpaidJobs} unpaid job{totals.unpaidJobs === 1 ? "" : "s"} · {cleanerCount} cleaner
+            {totals.unpaidJobs} unpaid job{totals.unpaidJobs === 1 ? "" : "s"}, {cleanerCount} cleaner
             {cleanerCount === 1 ? "" : "s"}
           </div>
         </div>

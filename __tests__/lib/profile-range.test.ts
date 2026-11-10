@@ -61,7 +61,7 @@ describe("stepRange", () => {
 })
 
 describe("showsSteppers", () => {
-  it("hides the arrows on all time · there is nothing to step", () => {
+  it("hides the arrows on all time, there is nothing to step", () => {
     expect(showsSteppers("all")).toBe(false)
     expect(showsSteppers("month")).toBe(true)
     expect(showsSteppers("quarter")).toBe(true)

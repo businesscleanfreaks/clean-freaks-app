@@ -85,9 +85,9 @@ export function buildCorrectionRows(
       billed: !isCancelled,
       description: isCancelled
         ? fee > 0
-          ? `Cancelled · not billed · ${money(fee)} cancellation fee`
-          : "Cancelled · not billed"
-        : "Completed · billed · cleaner credited",
+          ? `Cancelled, not billed, ${money(fee)} cancellation fee`
+          : "Cancelled, not billed"
+        : "Completed, billed, cleaner credited",
       effect: isCancelled ? (fee > 0 ? `+${money(fee)}` : "") : rate > 0 ? `+${money(rate)}` : "",
       actionLabel: isCancelled ? "It happened" : "Undo",
       target: isCancelled ? "COMPLETED" : "CANCELLED",
@@ -103,8 +103,8 @@ export function buildCorrectionRows(
  * because that is the part which surprises people: this is not a local edit.
  */
 export function correctionToast(target: CorrectionTarget, cleanerName?: string | null, droppedFee = 0): string {
-  if (target === "CANCELLED") return "Marked cancelled · calendar updated"
-  const credited = cleanerName ? ` · ${cleanerName} credited` : ""
-  const fee = droppedFee > 0 ? " · cancellation fee dropped" : ""
-  return `Marked completed · calendar updated${credited}${fee}`
+  if (target === "CANCELLED") return "Marked cancelled, calendar updated"
+  const credited = cleanerName ? `, ${cleanerName} credited` : ""
+  const fee = droppedFee > 0 ? ", cancellation fee dropped" : ""
+  return `Marked completed, calendar updated${credited}${fee}`
 }

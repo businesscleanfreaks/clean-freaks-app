@@ -57,7 +57,7 @@ describe('locationPillLabel', () => {
   })
 
   it('describes combined vs separate for multi-location clients', () => {
-    expect(locationPillLabel(row({ locationCount: 3 }))).toBe('One combined invoice · 3 locations')
+    expect(locationPillLabel(row({ locationCount: 3 }))).toBe('One combined invoice, 3 locations')
     expect(locationPillLabel(row({ locationCount: 3, separateLocationInvoices: true }))).toBe('Separate invoices')
   })
 })

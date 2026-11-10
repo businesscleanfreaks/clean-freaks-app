@@ -196,7 +196,7 @@ export function InvoicesOverview() {
       }
       if (ok === ids.length) showUndoToast(`${ok} marked paid`, undo)
       else if (ok === 0) showError("Could not mark those paid")
-      else showError(`${ok} of ${ids.length} marked paid · the rest failed`)
+      else showError(`${ok} of ${ids.length} marked paid, the rest failed`)
       setChecked(new Set())
       mutate()
     } finally {
@@ -347,7 +347,7 @@ export function InvoicesOverview() {
               className="inline-flex items-center gap-1.5 rounded-[9px] bg-[#0f5a36] px-3.5 py-[9px] text-[12.5px] font-bold text-white shadow-[0_2px_6px_rgba(15,90,54,.26)] transition-colors hover:bg-[#0d4c2e]"
             >
               <Play className="h-3 w-3 fill-current" />
-              Start reviewing · {toSendCount}
+              Start reviewing, {toSendCount}
             </button>
           )}
           <button
@@ -361,7 +361,7 @@ export function InvoicesOverview() {
           <button
             type="button"
             onClick={() => setNewInvoiceOpen(true)}
-            title="For charges that don't come from a scheduled clean · fees, supplies, or work done off-calendar."
+            title="For charges that don't come from a scheduled clean: fees, supplies, or work done off-calendar."
             className="inline-flex items-center gap-1.5 rounded-[9px] border border-[#e4e7ec] bg-white px-3.5 py-[9px] text-[12.5px] font-bold text-[#475467] transition-colors hover:bg-[#f7f8fa]"
           >
             <Plus className="h-[15px] w-[15px]" />
@@ -394,7 +394,7 @@ export function InvoicesOverview() {
         <div className="w-px flex-none bg-[#f0f2f4]" />
 
         <div className="min-w-0 flex-[0.97] px-[18px] pt-3 sm:pt-0">
-          <div className={statLabel}>Outstanding · unpaid</div>
+          <div className={statLabel}>Outstanding, unpaid</div>
           <div className="mt-[3px] flex items-baseline gap-[7px]">
             <span className="text-[19px] font-extrabold tabular-nums tracking-[-0.02em] text-[#101828]">
               {formatCurrency(stats?.outstanding ?? 0)}
@@ -425,7 +425,7 @@ export function InvoicesOverview() {
                 </span>
               </div>
               <div className="mt-[5px] truncate text-[11.5px] font-bold text-[#c0342a]">
-                {stats.worstOffender.clientName} · {stats.worstOffender.daysLate}d
+                {stats.worstOffender.clientName}, {stats.worstOffender.daysLate}d
               </div>
             </>
           ) : (
@@ -541,7 +541,7 @@ export function InvoicesOverview() {
                   onClick={e => { e.stopPropagation(); toggleRow(row.id) }}
                   aria-label={`Select ${row.clientName}`}
                   disabled={isPendingRow(row)}
-                  title={isPendingRow(row) ? "Not invoiced yet · review it first" : undefined}
+                  title={isPendingRow(row) ? "Not invoiced yet, review it first" : undefined}
                   className="flex disabled:cursor-not-allowed disabled:opacity-30"
                   style={{ order: 0 }}
                 >

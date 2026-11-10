@@ -87,7 +87,7 @@ export function ConsumablesCell({ clientId, clientName, cleanerName, current, on
       const bits: string[] = []
       if (draft.bill > 0) bits.push(`${formatCurrency(draft.bill)} on every invoice not sent yet`)
       if (draft.payback > 0 && cleanerName) bits.push(`${firstName} gets ${formatCurrency(draft.payback)}/mo back`)
-      showSuccess(`${clientName} · ${bits.join(" · ")}`)
+      showSuccess(`${clientName}: ${bits.join(", ")}`)
       setOpen(false)
       onSaved()
     } catch (e) {
@@ -105,8 +105,8 @@ export function ConsumablesCell({ clientId, clientName, cleanerName, current, on
       if (!res.ok) throw new Error("Could not stop it")
       const had = current.paybackAmount
       showSuccess(
-        `${clientName} · consumables stopped · comes off any invoice not sent yet` +
-        (had > 0 && cleanerName ? ` · ${firstName}'s ${formatCurrency(had)}/mo payback removed too` : ""),
+        `${clientName}, consumables stopped, comes off any invoice not sent yet` +
+        (had > 0 && cleanerName ? `, ${firstName}'s ${formatCurrency(had)}/mo payback removed too` : ""),
       )
       setOpen(false)
       onSaved()
@@ -126,7 +126,7 @@ export function ConsumablesCell({ clientId, clientName, cleanerName, current, on
         title={
           current
             ? "Change or stop this consumables charge"
-            : "Charge this client for consumables on every invoice · with an optional payback to their cleaner"
+            : "Charge this client for consumables on every invoice, with an optional payback to their cleaner"
         }
         className={
           current
@@ -151,7 +151,7 @@ export function ConsumablesCell({ clientId, clientName, cleanerName, current, on
           type="button"
           onClick={stop}
           disabled={busy}
-          title="Stop charging consumables · comes off any invoice not sent yet · removes the cleaner payback too"
+          title="Stop charging consumables. It comes off any invoice not sent yet, and the cleaner payback goes too"
           aria-label={`Stop consumables for ${clientName}`}
           className="grid h-5 w-5 place-items-center rounded-[6px] text-[13px] leading-none text-[#b6bdc6] hover:bg-[#f6f6f3] hover:text-[#6b7480]"
         >
@@ -166,7 +166,7 @@ export function ConsumablesCell({ clientId, clientName, cleanerName, current, on
             className="fixed z-[96] w-[300px] rounded-[12px] border border-[#e2e2df] bg-white p-3.5"
             style={{ top: at.top, left: at.left, boxShadow: "0 4px 10px rgba(16,24,40,.06), 0 16px 40px rgba(16,24,40,.14)" }}
           >
-            <div className="text-[12.5px] font-extrabold">Consumables · {clientName}</div>
+            <div className="text-[12.5px] font-extrabold">Consumables, {clientName}</div>
             <div className="mt-0.5 text-[11px] text-[#9a9fa4]">
               Goes on every invoice not sent yet. Sent invoices never change.
             </div>

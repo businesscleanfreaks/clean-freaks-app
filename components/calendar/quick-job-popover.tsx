@@ -61,7 +61,7 @@ function scheduleSummary(job: QuickJob) {
   try {
     const days = JSON.parse(job.schedule.daysOfWeek) as number[]
     const labels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-    return `${frequency} · ${days.map(day => labels[day]).filter(Boolean).join(", ")}`
+    return `${frequency}, ${days.map(day => labels[day]).filter(Boolean).join(", ")}`
   } catch {
     return frequency
   }
@@ -434,7 +434,7 @@ export function QuickJobPopover({ job, open, onOpenChange, onChangeSchedule, sub
 
       refreshCalendarData()
       const successMessage = forwardResult
-        ? `Saved going forward${forwardResult.skipped > 0 ? ` · ${forwardResult.skipped} locked clean${forwardResult.skipped === 1 ? "" : "s"} unchanged` : ""}`
+        ? `Saved going forward${forwardResult.skipped > 0 ? `, ${forwardResult.skipped} locked clean${forwardResult.skipped === 1 ? "" : "s"} unchanged` : ""}`
         : "Booking updated"
       showUndoToast(successMessage, async () => {
         if (forwardResult) {
@@ -534,13 +534,13 @@ export function QuickJobPopover({ job, open, onOpenChange, onChangeSchedule, sub
     const subId = (addOn as AddOnService & { subcontractorId?: string | null }).subcontractorId
     if (vendorId) {
       const v = vendors.find(vendor => vendor.id === vendorId)
-      return v ? `${v.name} · vendor` : "Vendor"
+      return v ? `${v.name}, vendor` : "Vendor"
     }
     if (subId) {
       const c = subcontractors.find(person => person.id === subId)
       return c ? c.name : "In-house"
     }
-    return job.vendor?.name ? `${job.vendor.name} · vendor` : (selectedCleanerName || "This clean's cleaner")
+    return job.vendor?.name ? `${job.vendor.name}, vendor` : (selectedCleanerName || "This clean's cleaner")
   }
 
   const startEditAddOn = (addOn: AddOnService) => {
@@ -902,7 +902,7 @@ export function QuickJobPopover({ job, open, onOpenChange, onChangeSchedule, sub
           </h2>
           <div className="mt-2.5 flex max-w-[270px] items-center gap-2">
             {job.vendor ? (
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#e7ebef] bg-[#f7f8fa] py-1 pl-1 pr-3 text-[13px] font-semibold text-[#425066]"><span className="flex h-7 w-7 items-center justify-center rounded-full text-[10px] font-extrabold text-white" style={{ backgroundColor: type.color }}>{initials}</span>{job.vendor.name} · vendor</div>
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#e7ebef] bg-[#f7f8fa] py-1 pl-1 pr-3 text-[13px] font-semibold text-[#425066]"><span className="flex h-7 w-7 items-center justify-center rounded-full text-[10px] font-extrabold text-white" style={{ backgroundColor: type.color }}>{initials}</span>{job.vendor.name}, vendor</div>
             ) : (
               <><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-white text-[10px] font-extrabold text-white shadow-sm" style={{ backgroundColor: type.color }}>{initials}</span><Select value={subcontractorId} onValueChange={setSubcontractorId} disabled={locked}>
                 <SelectTrigger className="h-9 min-w-0 flex-1 rounded-lg border-[#e1e7ed] bg-[#f7f8fa] px-3 text-[13px] font-semibold text-[#425066] shadow-none focus:ring-1 focus:ring-[#9ad6c4]">
@@ -984,7 +984,7 @@ export function QuickJobPopover({ job, open, onOpenChange, onChangeSchedule, sub
                         <span className="truncate text-[13px] font-bold text-[#1f2937]">{addOn.description}</span>
                         <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold ${addOn.isRecurring ? 'bg-[#dff0e9] text-[#075f40]' : 'bg-[#eef2f7] text-[#5a6b82]'}`}>{addOn.isRecurring ? 'Recurring' : 'One-time'}</span>
                       </div>
-                      <p className="mt-0.5 truncate text-[10px] text-[#7f8ea3]">{addOnPerformerLabel(addOn)} · ${Number(addOn.clientRate).toFixed(0)} / ${Number(addOn.subcontractorRate).toFixed(0)}</p>
+                      <p className="mt-0.5 truncate text-[10px] text-[#7f8ea3]">{addOnPerformerLabel(addOn)}, ${Number(addOn.clientRate).toFixed(0)} / ${Number(addOn.subcontractorRate).toFixed(0)}</p>
                     </div>
                     {!locked && (
                       <>
@@ -1018,7 +1018,7 @@ export function QuickJobPopover({ job, open, onOpenChange, onChangeSchedule, sub
                   <SelectTrigger className="h-11 rounded-lg border-[#b9d8cd] bg-white text-[13px] font-semibold"><SelectValue placeholder="Choose a service..." /></SelectTrigger>
                   <SelectContent><SelectItem value="Window Cleaning">Window Cleaning</SelectItem><SelectItem value="Carpet Cleaning">Carpet Cleaning</SelectItem><SelectItem value="Fridge Deep Clean">Fridge Deep Clean</SelectItem><SelectItem value="Pressure Washing">Pressure Washing</SelectItem><SelectItem value="Custom service">Custom service</SelectItem></SelectContent>
                 </Select>
-                <div><p className="mb-1.5 text-[9px] font-extrabold text-[#08744f]">WHO PERFORMS IT?</p><Select value={servicePerformer} onValueChange={setServicePerformer}><SelectTrigger className="h-10 rounded-lg border-[#c9d8d2] bg-white text-[13px]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="unassigned">Unassigned</SelectItem>{activeSubcontractors.map(person => <SelectItem key={`cleaner:${person.id}`} value={`cleaner:${person.id}`}>{person.name}</SelectItem>)}{vendors.map(vendor => <SelectItem key={`vendor:${vendor.id}`} value={`vendor:${vendor.id}`}>{vendor.name} · vendor</SelectItem>)}</SelectContent></Select></div>
+                <div><p className="mb-1.5 text-[9px] font-extrabold text-[#08744f]">WHO PERFORMS IT?</p><Select value={servicePerformer} onValueChange={setServicePerformer}><SelectTrigger className="h-10 rounded-lg border-[#c9d8d2] bg-white text-[13px]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="unassigned">Unassigned</SelectItem>{activeSubcontractors.map(person => <SelectItem key={`cleaner:${person.id}`} value={`cleaner:${person.id}`}>{person.name}</SelectItem>)}{vendors.map(vendor => <SelectItem key={`vendor:${vendor.id}`} value={`vendor:${vendor.id}`}>{vendor.name}, vendor</SelectItem>)}</SelectContent></Select></div>
                 <div><p className="mb-1.5 text-[9px] font-extrabold text-[#08744f]">SCHEDULE</p><div className="flex h-9 w-[200px] rounded-lg bg-[#e4e9ee] p-1 text-[11px] font-bold"><button type="button" onClick={() => setServiceRecurring(false)} className={`flex-1 rounded-md ${!serviceRecurring ? 'bg-white text-[#172033] shadow-sm' : 'text-[#66758b]'}`}>One-time</button><button type="button" onClick={() => setServiceRecurring(true)} disabled={!job.scheduleId} className={`flex-1 rounded-md ${serviceRecurring ? 'bg-white text-[#172033] shadow-sm' : 'text-[#66758b]'} disabled:opacity-50`}>Recurring</button></div></div>
                 <label className="block text-[9px] font-bold text-[#718096]">Start date<input type="date" value={serviceStartDate} onChange={event => setServiceStartDate(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#c9d8d2] bg-white px-3 text-[13px]" /></label>
                 {serviceRecurring && <><div className="grid grid-cols-3 gap-2">{[['WEEKLY', 'Weekly'], ['BI_WEEKLY', 'Every 2 wks'], ['MONTHLY', 'Monthly']].map(([value, label]) => <button key={value} type="button" onClick={() => setServiceFrequency(value)} className={`rounded-lg border px-2 py-2 text-[11px] font-bold ${serviceFrequency === value ? 'border-[#0b8557] bg-[#dff0e9] text-[#075f40]' : 'border-white bg-white text-[#66758b]'}`}>{label}</button>)}</div>{serviceFrequency !== 'MONTHLY' && <div className="flex gap-1.5">{['S','M','T','W','T','F','S'].map((letter, index) => <button key={index} type="button" onClick={() => setServiceDays(current => current.includes(index) ? current.filter(day => day !== index) : [...current, index].sort())} className={`flex h-8 flex-1 items-center justify-center rounded-md text-[10px] font-bold ${serviceDays.includes(index) ? 'bg-[#0b8557] text-white' : 'bg-white text-[#66758b]'}`}>{letter}</button>)}</div>}</>}
@@ -1078,7 +1078,7 @@ export function QuickJobPopover({ job, open, onOpenChange, onChangeSchedule, sub
           </label>
           <button type="button" onClick={cancelSingleClean} disabled={Boolean(busyAction)} aria-busy={busyAction === 'cancel-single'} className="flex w-full items-center gap-3 rounded-xl border border-[#dfe5eb] px-4 py-3 text-left hover:bg-[#f8fafc] disabled:cursor-wait disabled:opacity-70">
             {busyAction === 'cancel-single' && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#078556]" />}
-            <span><span className="block text-[14px] font-extrabold text-[#263246]">{busyAction === 'cancel-single' ? 'Cancelling clean...' : 'Cancel just this clean'}</span><span className="mt-0.5 block text-[11px] text-[#718096]">{format(new Date(job.date), 'EEE, MMM d')} only · the schedule continues</span></span>
+            <span><span className="block text-[14px] font-extrabold text-[#263246]">{busyAction === 'cancel-single' ? 'Cancelling clean...' : 'Cancel just this clean'}</span><span className="mt-0.5 block text-[11px] text-[#718096]">{format(new Date(job.date), 'EEE, MMM d')} only, the schedule continues</span></span>
           </button>
           {job.scheduleId && <button type="button" onClick={stopFutureCleans} disabled={Boolean(busyAction)} className="w-full rounded-xl border border-[#dfe5eb] px-4 py-3 text-left hover:bg-[#f8fafc]"><span className="block text-[14px] font-extrabold text-[#263246]">Cancel this &amp; all future cleans</span><span className="mt-0.5 block text-[11px] text-[#718096]">Ends the schedule from this date forward</span></button>}
           {job.scheduleId && <button type="button" onClick={deleteSchedule} disabled={Boolean(busyAction)} className="w-full rounded-xl border border-[#f5b6b6] px-4 py-3 text-left hover:bg-[#fff7f7]"><span className="block text-[14px] font-extrabold text-[#c11f1f]">Delete entire schedule</span><span className="mt-0.5 block text-[11px] text-[#d97878]">Removes the schedule and all unprotected cleans</span></button>}

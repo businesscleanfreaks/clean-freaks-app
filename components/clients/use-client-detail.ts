@@ -469,7 +469,7 @@ export function useClientDetail({ client: initialClient, onDataChange }: UseClie
         await showApiError(response, 'Failed to update schedule')
         return
       }
-      showSuccess(currentlyActive ? 'Schedule stopped · its future cleans were removed' : 'Schedule restarted')
+      showSuccess(currentlyActive ? 'Schedule stopped, its future cleans were removed' : 'Schedule restarted')
       await refreshClientSnapshot()
     } catch {
       showError('Failed to update schedule. Please try again.')
