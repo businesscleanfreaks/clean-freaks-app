@@ -436,7 +436,7 @@ function MapView({ rows, onOpen }: { rows: ListRow[]; onOpen: (id: string) => vo
         ))}
         {unplaced.length > 0 && (
           <>
-            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: "0.05em", textTransform: "uppercase", color: "#8a857a", margin: "20px 0 4px" }}>Not on the map, {unplaced.length}</div>
+            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: "0.05em", textTransform: "uppercase", color: "#8a857a", margin: "20px 0 4px" }}>Not on the map ({unplaced.length})</div>
             <div style={{ fontSize: 11.5, color: "#8a857a", marginBottom: 8 }}>Add a city or ZIP to the address to place it.</div>
             {unplaced.map(({ client, location }) => (
               <div

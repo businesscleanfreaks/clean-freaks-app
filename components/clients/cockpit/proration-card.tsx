@@ -43,7 +43,7 @@ export function ProrationCard({ clientId }: { clientId: string }) {
   return (
     <section className="rounded-[10px] bg-white" style={{ border: "1px solid #FDE68A" }}>
       <div className="flex items-center justify-between px-5 pt-4 pb-2">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-amber-600">Proration, {monthLabel()}</span>
+        <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-amber-600">Proration: {monthLabel()}</span>
         <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700">Auto-applied</span>
       </div>
       <div className="px-5 pb-4">

@@ -347,7 +347,7 @@ export function InvoicesOverview() {
               className="inline-flex items-center gap-1.5 rounded-[9px] bg-[#0f5a36] px-3.5 py-[9px] text-[12.5px] font-bold text-white shadow-[0_2px_6px_rgba(15,90,54,.26)] transition-colors hover:bg-[#0d4c2e]"
             >
               <Play className="h-3 w-3 fill-current" />
-              Start reviewing, {toSendCount}
+              Start reviewing ({toSendCount})
             </button>
           )}
           <button

@@ -71,7 +71,7 @@ export function LocationsCard({
     <div style={{ background: "#fff", border: `1px solid ${C.mintBorder}`, borderRadius: 14, marginTop: 6, overflow: "hidden" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 20px", background: C.mint }}>
         <span style={{ fontSize: 15, fontWeight: 800, letterSpacing: "-0.01em", color: C.mintTitle }}>
-          Locations{client.locations.length > 1 ? `, ${client.locations.length}` : ""}
+          Locations{client.locations.length > 1 ? ` (${client.locations.length})` : ""}
         </span>
         <span style={{ marginLeft: "auto" }}>
           <AddButton label="Add Location" onClick={() => setLocationEditor({ id: null, name: "", address: "" })} />

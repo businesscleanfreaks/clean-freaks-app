@@ -166,7 +166,7 @@ export function ConsumablesCell({ clientId, clientName, cleanerName, current, on
             className="fixed z-[96] w-[300px] rounded-[12px] border border-[#e2e2df] bg-white p-3.5"
             style={{ top: at.top, left: at.left, boxShadow: "0 4px 10px rgba(16,24,40,.06), 0 16px 40px rgba(16,24,40,.14)" }}
           >
-            <div className="text-[12.5px] font-extrabold">Consumables, {clientName}</div>
+            <div className="text-[12.5px] font-extrabold">Consumables: {clientName}</div>
             <div className="mt-0.5 text-[11px] text-[#9a9fa4]">
               Goes on every invoice not sent yet. Sent invoices never change.
             </div>
