@@ -1,4 +1,5 @@
 import { formatBusinessDate } from "./business-time"
+import { methodLabel } from "./client-payments"
 /**
  * Invoice ledger — the status vocabulary and grouping the Invoices page uses.
  *
@@ -82,6 +83,8 @@ export interface LedgerSource {
   externallyBilledAt?: string | null
   /** Free text: where it was sent, a reference number, who did it. */
   externallyBilledNote?: string | null
+  /** Money and fees from recorded payments so far (lib/client-payments.ts). */
+  appliedAmount?: number
 }
 
 export interface LedgerRow extends LedgerSource {
@@ -98,9 +101,14 @@ export interface LedgerRow extends LedgerSource {
   subtext: string | null
   /** Needs sending today or sooner — drives the red "!" badge. */
   urgent: boolean
+  /** Received so far on a sent invoice (the whole total once paid). */
+  paid: number
+  /** Still owed on a sent invoice; 0 for drafts and paid invoices. */
+  owed: number
 }
 
 const DAY_MS = 86_400_000
+const usd = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" })
 
 function daysBetween(from: Date, to: Date): number {
   return Math.floor((to.getTime() - from.getTime()) / DAY_MS)
@@ -151,7 +159,7 @@ function deriveSubtext(inv: LedgerSource, status: LedgerStatus): string | null {
       : `Billed outside the app on ${when}`
   }
   if (status === "Sent: Paid" && inv.paymentMethod) {
-    const method = inv.paymentMethod.charAt(0) + inv.paymentMethod.slice(1).toLowerCase()
+    const method = methodLabel(inv.paymentMethod)
     // Copy rule: "·" separators, never em dashes.
     return inv.paymentReference
       ? `Paid via ${method}, from “${inv.paymentReference}”`
@@ -170,8 +178,18 @@ export function toLedgerRow(inv: LedgerSource, now: Date = new Date()): LedgerRo
   const clearing =
     !!inv.clearingSince && (ledgerStatus === "Sent: Unpaid" || ledgerStatus === "Payment late")
 
+  // What recorded payments have covered so far. A sent invoice with part of
+  // it paid still files under unpaid (or late), and says what is left.
+  const isOpen = ledgerStatus === "Sent: Unpaid" || ledgerStatus === "Payment late"
+  const applied = Math.max(0, inv.appliedAmount ?? 0)
+  const owed = isOpen ? Math.max(0, Math.round((inv.totalAmount - applied) * 100) / 100) : 0
+  const paid = ledgerStatus === "Sent: Paid" ? inv.totalAmount : isOpen ? Math.round((inv.totalAmount - owed) * 100) / 100 : 0
+  const partlyPaid = isOpen && paid > 0 && owed > 0
+
   let statusLabel: string = ledgerStatus
-  if (clearing) {
+  if (partlyPaid) {
+    statusLabel = ledgerStatus === "Payment late" ? `Partly paid, ${daysLate}d late` : "Partly paid"
+  } else if (clearing) {
     const expected = new Date(new Date(inv.clearingSince as string).getTime() + CLEARING_DAYS * DAY_MS)
     statusLabel = `Clearing ~${shortDate(expected.toISOString())}`
   } else if (ledgerStatus === "Payment late") {
@@ -185,7 +203,9 @@ export function toLedgerRow(inv: LedgerSource, now: Date = new Date()): LedgerRo
     clearing,
     kind: deriveKind(inv),
     daysLate,
-    subtext: deriveSubtext(inv, ledgerStatus),
+    subtext: partlyPaid ? `${usd(paid)} received, ${usd(owed)} still owed` : deriveSubtext(inv, ledgerStatus),
+    paid,
+    owed,
     // Due today or already past — the small red "!" next to Review.
     urgent: ledgerStatus === "To send" && !!inv.dateDue && new Date(inv.dateDue) <= now,
   }
@@ -226,7 +246,8 @@ export interface LedgerStats {
 }
 
 export function computeStats(rows: LedgerRow[]): LedgerStats {
-  const collected = rows.filter(r => r.ledgerStatus === "Sent: Paid").reduce((s, r) => s + r.totalAmount, 0)
+  // Money actually in: paid invoices, plus what has arrived on partly paid ones.
+  const collected = rows.reduce((s, r) => s + r.paid, 0)
   const billed = rows.reduce((s, r) => s + r.totalAmount, 0)
   const unpaid = rows.filter(r => r.ledgerStatus === "Sent: Unpaid" || r.ledgerStatus === "Payment late")
   const late = rows.filter(r => r.ledgerStatus === "Payment late")
@@ -235,12 +256,12 @@ export function computeStats(rows: LedgerRow[]): LedgerStats {
   return {
     collected,
     billed,
-    outstanding: unpaid.reduce((s, r) => s + r.totalAmount, 0),
+    outstanding: unpaid.reduce((s, r) => s + r.owed, 0),
     unpaidCount: unpaid.length,
-    lateTotal: late.reduce((s, r) => s + r.totalAmount, 0),
+    lateTotal: late.reduce((s, r) => s + r.owed, 0),
     lateClientCount: new Set(late.map(r => r.clientName)).size,
     worstOffender: sortedLate[0]
-      ? { clientName: sortedLate[0].clientName, amount: sortedLate[0].totalAmount, daysLate: sortedLate[0].daysLate }
+      ? { clientName: sortedLate[0].clientName, amount: sortedLate[0].owed, daysLate: sortedLate[0].daysLate }
       : null,
   }
 }

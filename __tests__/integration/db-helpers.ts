@@ -21,6 +21,8 @@ export async function resetDb() {
   await prisma.vendorPaymentLineItem.deleteMany()
   await prisma.subcontractorPayment.deleteMany()
   await prisma.vendorPayment.deleteMany()
+  await prisma.clientPaymentApplication.deleteMany()
+  await prisma.clientPayment.deleteMany()
   await prisma.invoiceLineItem.deleteMany()
   await prisma.invoicePdfCache.deleteMany()
   await prisma.invoice.deleteMany()

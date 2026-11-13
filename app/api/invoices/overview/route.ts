@@ -35,6 +35,8 @@ export async function GET(request: Request) {
         client: { select: { id: true, name: true, billingType: true, billingDelivery: true } },
         // A one-off invoice is one whose billed work is all unscheduled jobs.
         lineItems: { select: { job: { select: { scheduleId: true } } } },
+        // Recorded payments, so a partly paid invoice shows what is left.
+        paymentApplications: { select: { amount: true, fee: true } },
       },
       orderBy: { dateCreated: 'desc' },
     })
@@ -61,6 +63,7 @@ export async function GET(request: Request) {
       trackOnly: inv.client?.billingDelivery === 'TRACK_ONLY',
       externallyBilledAt: inv.externallyBilledAt?.toISOString() ?? null,
       externallyBilledNote: inv.externallyBilledNote,
+      appliedAmount: inv.paymentApplications.reduce((s, a) => s + a.amount + a.fee, 0),
     }))
 
     const ledger = sortRows(sources.map(s => toLedgerRow(s)))

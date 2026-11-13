@@ -15,6 +15,7 @@
 import { prisma } from '@/lib/db'
 import type { Prisma } from '@prisma/client'
 import { invoicePaidRefusal } from '@/lib/invoice-status'
+import { recordMarkPaidPayment } from '@/lib/client-payments-db'
 
 type DbClient = typeof prisma | Prisma.TransactionClient
 
@@ -40,7 +41,7 @@ export async function markInvoicePaid(
 ): Promise<MarkInvoicePaidResult> {
   const invoice = await db.invoice.findUnique({
     where: { id: invoiceId },
-    select: { id: true, status: true },
+    select: { id: true, status: true, clientId: true, totalAmount: true },
   })
 
   if (!invoice) return { status: 'NOT_FOUND' }
@@ -49,6 +50,14 @@ export async function markInvoicePaid(
   if (refusal) return { status: 'NOT_PAYABLE', invoiceId, reason: refusal }
 
   const now = opts.receivedAt ?? new Date()
+  // Whatever the invoice still owed arrives as one payment record, so every
+  // paid invoice has its payment (rule 23, lib/client-payments-db.ts).
+  await recordMarkPaidPayment(db, invoice, {
+    method: opts.method,
+    reference: opts.confirmationNumber,
+    receivedAt: now,
+    notes: opts.notes,
+  })
   await db.invoice.update({
     where: { id: invoiceId },
     data: {

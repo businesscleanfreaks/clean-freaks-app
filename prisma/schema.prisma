@@ -65,6 +65,7 @@ model Client {
   cleanerAssigned    Subcontractor?       @relation(fields: [cleanerAssignedId], references: [id], onDelete: SetNull)
   locations          Location[]
   invoices           Invoice[]
+  payments           ClientPayment[]
   messages           Message[]
   inboxContacts      InboxContact[]
   contacts           ClientContact[]
@@ -478,11 +479,12 @@ model Invoice {
   createdAt            DateTime  @default(now())
   updatedAt            DateTime?
 
-  client         Client            @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  lineItems      InvoiceLineItem[]
-  pdfCacheEntry  InvoicePdfCache?
-  paymentMatches PaymentMatch[]
-  reminders      InvoiceReminder[]
+  client              Client                     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  lineItems           InvoiceLineItem[]
+  pdfCacheEntry       InvoicePdfCache?
+  paymentMatches      PaymentMatch[]
+  reminders           InvoiceReminder[]
+  paymentApplications ClientPaymentApplication[]
 
   coverage InvoiceCoverage[]
 
@@ -1296,4 +1298,44 @@ model InvoiceCoverage {
   @@unique([invoiceId, scheduleId, month, kind])
   @@index([scheduleId, month])
   @@map("invoice_coverage")
+}
+
+/// A real payment from a client (business rule 23): its own record, applied
+/// to one or more invoices. `amount` is the money that arrived; `fee` was
+/// taken out before it arrived and still counts toward the invoices.
+model ClientPayment {
+  id         String   @id @default(uuid())
+  clientId   String
+  amount     Float
+  fee        Float    @default(0)
+  receivedAt DateTime
+  method     String // ZELLE, QUICKBOOKS, MELIO, PORTAL, CHECK, ACH, OTHER
+  reference  String? // confirmation number, check number, bank reference (rule 24)
+  notes      String?
+  source     String   @default("RECORDED") // RECORDED, or MARK_PAID (the one-click "mark paid")
+  createdAt  DateTime @default(now())
+
+  client       Client                     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  applications ClientPaymentApplication[]
+
+  @@index([clientId])
+  @@index([receivedAt])
+  @@map("client_payments")
+}
+
+/// How much of a payment went to an invoice: `amount` in money, plus `fee`
+/// counted as paid. An invoice owes its total less the sum of these.
+model ClientPaymentApplication {
+  id        String @id @default(uuid())
+  paymentId String
+  invoiceId String
+  amount    Float
+  fee       Float  @default(0)
+
+  payment ClientPayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  invoice Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@unique([paymentId, invoiceId])
+  @@index([invoiceId])
+  @@map("client_payment_applications")
 }

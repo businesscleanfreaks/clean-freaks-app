@@ -10,12 +10,15 @@
  */
 import { prisma } from '@/lib/db'
 import type { Prisma } from '@prisma/client'
+import { removeMarkPaidPayments } from '@/lib/client-payments-db'
 
 type DbClient = typeof prisma | Prisma.TransactionClient
 
 export type UnmarkInvoicePaidResult =
   | { status: 'REVERTED'; invoiceId: string; to: string }
   | { status: 'NOT_PAID'; invoiceId: string }
+  /** Recorded payments still cover it: remove the payment instead. */
+  | { status: 'PAID_BY_PAYMENTS'; invoiceId: string }
   | { status: 'NOT_FOUND' }
 
 export async function unmarkInvoicePaid(
@@ -26,11 +29,17 @@ export async function unmarkInvoicePaid(
 ): Promise<UnmarkInvoicePaidResult> {
   const invoice = await db.invoice.findUnique({
     where: { id: invoiceId },
-    select: { id: true, status: true, dateSent: true },
+    select: { id: true, status: true, dateSent: true, totalAmount: true },
   })
 
   if (!invoice) return { status: 'NOT_FOUND' }
   if (invoice.status !== 'PAID') return { status: 'NOT_PAID', invoiceId }
+
+  // The payment the one-click "mark paid" made goes with it. Payments someone
+  // recorded stay: if they still cover the invoice, it stays paid, and the
+  // way to undo that is to remove the payment.
+  const owed = await removeMarkPaidPayments(db, invoice)
+  if (owed <= 0 && invoice.totalAmount > 0) return { status: 'PAID_BY_PAYMENTS', invoiceId }
 
   // Never claim it was sent if there is no record of sending it.
   const target = to === 'SENT' && !invoice.dateSent ? 'DRAFT' : to

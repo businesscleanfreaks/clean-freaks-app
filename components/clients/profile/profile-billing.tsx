@@ -9,6 +9,7 @@ import { money, shortDay, type ProfileInvoice } from "@/lib/client-profile"
 import { showApiError, showError, showSuccess } from "@/lib/toast"
 import { C } from "./ui"
 import { ContactAvatar, ContactEditor, useContacts } from "./profile-people"
+import { ClientPayments } from "./profile-payments"
 
 /**
  * Billing (Client Profile Main.dc.html · BILLING): every invoice on the left,
@@ -80,6 +81,7 @@ export function BillingTab({ state }: { state: ClientDetailState }) {
             )}
           </div>
         </div>
+        <ClientPayments clientId={client.id} onChanged={() => state.onDataChange?.()} />
       </div>
       <BillingSettings state={state} />
     </div>

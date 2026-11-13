@@ -81,6 +81,12 @@ export async function DELETE(
     if (result.status === 'NOT_FOUND') {
       return NextResponse.json({ error: 'Invoice not found' }, { status: 404 })
     }
+    if (result.status === 'PAID_BY_PAYMENTS') {
+      return NextResponse.json(
+        { error: "This invoice is paid by a recorded payment. To undo it, remove that payment from the client's payments.", code: 'PAID_BY_PAYMENTS' },
+        { status: 409 },
+      )
+    }
 
     revalidatePath('/invoices')
     revalidatePath(`/invoices/${resolvedParams.id}`)

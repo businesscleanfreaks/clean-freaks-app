@@ -23,6 +23,7 @@ import { BillingScheduleSheet } from "./billing-schedule-sheet"
 import { RowOverflowMenu, buildRowMenu } from "./row-overflow-menu"
 import { MonthPicker } from "./month-picker"
 import { NewInvoicePanel } from "./new-invoice-panel"
+import { RecordPaymentDialog } from "./record-payment-dialog"
 import {
   LEDGER_TABS,
   filterByTab,
@@ -164,6 +165,8 @@ export function InvoicesOverview() {
   const [sort, setSort] = useState<{ key: ColumnKey; dir: SortDir }>({ key: "client", dir: 1 })
   useEffect(() => { setColOrder(loadColOrder()) }, [])
   const [newInvoiceOpen, setNewInvoiceOpen] = useState(false)
+  // Record a client payment (checklist 6); from a row it starts on that invoice.
+  const [payFor, setPayFor] = useState<{ clientId?: string | null; invoiceId?: string } | null>(null)
   const [bulkBusy, setBulkBusy] = useState(false)
 
   /** Mark every selected invoice paid. Reports partial failure rather than
@@ -350,6 +353,20 @@ export function InvoicesOverview() {
               Start reviewing ({toSendCount})
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setPayFor({})}
+            className="inline-flex items-center gap-1.5 rounded-[9px] border border-[#e4e7ec] bg-white px-3.5 py-[9px] text-[12.5px] font-bold text-[#475467] transition-colors hover:bg-[#f7f8fa]"
+          >
+            Record payment
+          </button>
+          <button
+            type="button"
+            onClick={() => router.push("/invoices/owed")}
+            className="inline-flex items-center gap-1.5 rounded-[9px] border border-[#e4e7ec] bg-white px-3.5 py-[9px] text-[12.5px] font-bold text-[#475467] transition-colors hover:bg-[#f7f8fa]"
+          >
+            Who owes us
+          </button>
           <button
             type="button"
             onClick={() => setScheduleOpen(true)}
@@ -602,6 +619,7 @@ export function InvoicesOverview() {
                     row={row}
                     onOpen={() => openRow(row)}
                     onToggleClearing={() => toggleClearing(row)}
+                    onRecordPayment={() => setPayFor({ clientId: row.clientId, invoiceId: row.id })}
                   />
 
                   <RowOverflowMenu
@@ -632,6 +650,14 @@ export function InvoicesOverview() {
       />
 
       <BillingScheduleSheet open={scheduleOpen} onClose={() => setScheduleOpen(false)} />
+
+      <RecordPaymentDialog
+        open={!!payFor}
+        clientId={payFor?.clientId}
+        invoiceId={payFor?.invoiceId}
+        onClose={() => setPayFor(null)}
+        onRecorded={() => mutate()}
+      />
 
       <NewInvoicePanel
         open={newInvoiceOpen}
@@ -689,7 +715,8 @@ function CheckBox({ checked }: { checked: boolean }) {
  * One action per status. Never a one-click "Send" — the row's primary action is
  * always review, so urgency is a small red badge rather than a red send button.
  */
-function RowAction({ row, onOpen, onToggleClearing }: {
+function RowAction({ row, onOpen, onToggleClearing, onRecordPayment }: {
+  onRecordPayment: () => void
   row: LedgerRow
   onOpen: () => void
   onToggleClearing: () => void
@@ -743,10 +770,10 @@ function RowAction({ row, onOpen, onToggleClearing }: {
       </Tip>
       <button
         type="button"
-        onClick={onOpen}
+        onClick={onRecordPayment}
         className="rounded-[8px] border border-[#e4e7ec] bg-white px-3 py-1.5 text-[12px] font-bold text-[#475467] transition-colors hover:bg-[#f7f8fa]"
       >
-        Mark paid
+        Record payment
       </button>
     </div>
   )

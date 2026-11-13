@@ -226,3 +226,31 @@ describe("billed externally (Josh 2026-08-25)", () => {
     expect(row.daysLate).toBe(0)
   })
 })
+
+describe('recorded payments on the ledger (checklist 6)', () => {
+  it('a sent invoice with part of it paid says so, and what is still owed', () => {
+    const r = row({ id: '1', status: 'SENT', totalAmount: 1000, dateDue: '2026-08-01T12:00:00Z', appliedAmount: 600 })
+    expect(r).toMatchObject({ ledgerStatus: 'Sent: Unpaid', statusLabel: 'Partly paid', paid: 600, owed: 400 })
+    expect(r.subtext).toBe('$600.00 received, $400.00 still owed')
+  })
+
+  it('a late one keeps its days late', () => {
+    const r = row({ id: '1', status: 'SENT', totalAmount: 1000, dateDue: '2026-07-10T12:00:00Z', appliedAmount: 600 })
+    expect(r).toMatchObject({ ledgerStatus: 'Payment late', statusLabel: 'Partly paid, 10d late', owed: 400 })
+  })
+
+  it('the totals count money that has arrived and what is still owed, not whole invoices', () => {
+    const stats = computeStats([
+      row({ id: '1', status: 'PAID', totalAmount: 500 }),
+      row({ id: '2', status: 'SENT', totalAmount: 1000, dateDue: '2026-08-01T12:00:00Z', appliedAmount: 600 }),
+      row({ id: '3', status: 'SENT', totalAmount: 300, dateDue: '2026-07-10T12:00:00Z' }),
+      row({ id: '4', status: 'DRAFT', totalAmount: 250 }),
+    ])
+    expect(stats).toMatchObject({ collected: 1100, outstanding: 700, lateTotal: 300, unpaidCount: 2, billed: 2050 })
+  })
+
+  it('an invoice with no payments is unchanged', () => {
+    const r = row({ id: '1', status: 'SENT', totalAmount: 1000, dateDue: '2026-08-01T12:00:00Z' })
+    expect(r).toMatchObject({ statusLabel: 'Sent: Unpaid', paid: 0, owed: 1000, subtext: null })
+  })
+})
