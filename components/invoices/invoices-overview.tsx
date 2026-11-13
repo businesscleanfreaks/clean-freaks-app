@@ -771,7 +771,7 @@ function RowAction({ row, onOpen, onToggleClearing, onRecordPayment }: {
       <button
         type="button"
         onClick={onRecordPayment}
-        className="rounded-[8px] border border-[#e4e7ec] bg-white px-3 py-1.5 text-[12px] font-bold text-[#475467] transition-colors hover:bg-[#f7f8fa]"
+        className="whitespace-nowrap rounded-[8px] border border-[#e4e7ec] bg-white px-3 py-1.5 text-[12px] font-bold text-[#475467] transition-colors hover:bg-[#f7f8fa]"
       >
         Record payment
       </button>

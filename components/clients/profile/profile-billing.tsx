@@ -46,6 +46,15 @@ export function BillingTab({ state }: { state: ClientDetailState }) {
   const invoices = [...((client.invoices || []) as ProfileInvoice[])].sort(
     (a, b) => new Date(b.billingPeriodStart ?? b.dateCreated).getTime() - new Date(a.billingPeriodStart ?? a.dateCreated).getTime(),
   )
+  // What recorded payments have covered on each invoice (the same request the
+  // Payments list below makes, so it is fetched once).
+  const { data: paid } = useSWR<{ payments: Array<{ applications: Array<{ invoiceId: string; amount: number; fee: number }> }> }>(
+    `/api/client-payments?clientId=${client.id}`, fetcher,
+  )
+  const received = new Map<string, number>()
+  for (const p of paid?.payments ?? []) {
+    for (const a of p.applications) received.set(a.invoiceId, (received.get(a.invoiceId) ?? 0) + a.amount + a.fee)
+  }
 
   return (
     <div className="cfp-billing">
@@ -57,7 +66,9 @@ export function BillingTab({ state }: { state: ClientDetailState }) {
           </div>
           <div style={{ background: "#fff", border: `1px solid ${C.border}`, borderRadius: 14, overflow: "hidden" }}>
             {invoices.map((inv, i) => {
-              const chip = STATUS_CHIP[inv.status] ?? STATUS_CHIP.DRAFT
+              const got = received.get(inv.id) ?? 0
+              const partly = (inv.status === "SENT" || inv.status === "OVERDUE") && got > 0 && got < inv.totalAmount
+              const chip = partly ? { label: "Partly paid", bg: C.amberBg, fg: C.amber } : STATUS_CHIP[inv.status] ?? STATUS_CHIP.DRAFT
               return (
                 <div
                   key={inv.id}
@@ -67,7 +78,9 @@ export function BillingTab({ state }: { state: ClientDetailState }) {
                 >
                   <span style={{ fontSize: 14, fontWeight: 800 }}>{invoiceMonth(inv)}</span>
                   <span className="cfp-inv-hide" style={{ minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                    <span style={{ fontSize: 12.5, color: C.sub }}>{invoiceState(inv)}</span>
+                    <span style={{ fontSize: 12.5, color: C.sub }}>
+                      {partly ? `${money(got)} received, ${money(inv.totalAmount - got)} still owed` : invoiceState(inv)}
+                    </span>
                     {inv.invoiceNumber && <span style={{ fontSize: 11, color: "#b3ac9d", marginLeft: 8, fontVariantNumeric: "tabular-nums" }}>{inv.invoiceNumber}</span>}
                   </span>
                   <span style={{ fontSize: 14, fontWeight: 800, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{money(inv.totalAmount)}</span>
