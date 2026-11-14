@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from 'crypto'
 import { prisma } from './db'
 import { cookies } from 'next/headers'
 import { logger } from './logger'
+import { readOnlyUser } from './read-only-context'
 
 const SESSION_COOKIE_NAME = 'auth-session'
 const SESSION_MAX_AGE = 60 * 60 * 24 * 7 // 7 days
@@ -184,6 +185,9 @@ export async function getCurrentUser() {
 }
 
 export async function requireAuth() {
+  // The read-only connector has its own key and no session (lib/read-only-context.ts).
+  const connector = readOnlyUser()
+  if (connector) return connector
   const user = await getCurrentUser()
   if (!user) {
     throw Object.assign(new Error('Unauthorized'), { statusCode: 401 })

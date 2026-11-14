@@ -1,4 +1,5 @@
 import { logger } from '@/lib/logger'
+import { isReadOnly } from '@/lib/read-only-context'
 import {
   ensureJobsForDateRange,
   type EnsureJobsForDateRangeSummary,
@@ -44,6 +45,10 @@ export async function ensureOperationalDataForDateRange({
   /** Skip the memo — for paths that must see their own write immediately. */
   force?: boolean
 }): Promise<EnsureJobsForDateRangeSummary> {
+  // Filling in missing visits is a write: the read-only connector reads what
+  // is there and never repairs (lib/read-only-context.ts).
+  if (isReadOnly()) return { schedulesChecked: 0, createdCount: 0, repairedCount: 0, skippedCount: 0 }
+
   const key = `${startDate.toISOString()}|${endDate.toISOString()}`
   const cached = recentRuns.get(key)
   if (!force && cached && Date.now() - cached.at < RECONCILE_TTL_MS) {

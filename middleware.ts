@@ -108,6 +108,13 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next()
   }
 
+  // The ChatGPT read-only connector has no browser session: its address ends
+  // in the connector key, which the route checks on every message
+  // (app/api/mcp/[key]/route.ts). Only that one route is let through.
+  if (pathname.startsWith('/api/mcp/')) {
+    return NextResponse.next()
+  }
+
   // Allow public invoice viewing
   if (pathname.startsWith('/view-invoice/')) {
     return NextResponse.next()

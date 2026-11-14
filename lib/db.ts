@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client'
 import { retryIfNeverSent } from './db-errors'
+import { assertMayRun } from './read-only-context'
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined
@@ -27,7 +28,10 @@ function getPrismaClient(): PrismaClient {
   // are never repeated, so nothing is saved twice.
   const client = base.$extends({
     query: {
-      $allOperations({ args, query }) {
+      $allOperations({ args, query, operation, model }) {
+        // The ChatGPT connector runs read-only: every write is refused here,
+        // whatever code tried it (lib/read-only-context.ts).
+        assertMayRun(operation, model)
         return retryIfNeverSent(() => query(args))
       },
     },

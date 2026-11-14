@@ -1172,6 +1172,10 @@ model BusinessSettings {
   googleCalendarIcsUrl     String?
   /// Google Calendar check: {"<event place, normalised>": "<locationId>"}.
   googleCalendarAliases    Json?
+  /// ChatGPT read-only connector: SHA-256 of its key (the key itself is never stored).
+  connectorKeyHash         String?
+  connectorKeyCreatedAt    DateTime?
+  connectorLastUsedAt      DateTime?
   updatedAt                DateTime  @updatedAt
 
   @@map("business_settings")
