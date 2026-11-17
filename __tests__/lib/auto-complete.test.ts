@@ -32,6 +32,16 @@ describe('the nightly completion', () => {
   })
 })
 
+describe('a client stopped with a date', () => {
+  it('still gets its cleans before the stop marked done, and none from the stop on', () => {
+    const stopped = { isActive: true, endDate: d('2026-12-13'), pauseFrom: d('2026-12-14'), pauseTo: null, pauseKind: 'CLIENT_STOP' }
+    expect(completesTonight({ date: d('2026-12-10'), clientActive: false, schedule: stopped })).toBe(true)
+    expect(completesTonight({ date: d('2026-12-14'), clientActive: false, schedule: stopped })).toBe(false)
+    // A break on an inactive client's service is not a stop: nothing completes.
+    expect(completesTonight({ date: d('2026-12-10'), clientActive: false, schedule: { ...stopped, pauseKind: 'BREAK' } })).toBe(false)
+  })
+})
+
 describe('visits after a schedule ends', () => {
   const visit = (over = {}) => ({ subcontractorPaid: false, vendorPaid: false, overrides: [] as string[], invoiceLineItems: [], ...over })
 

@@ -11,7 +11,7 @@ import {
 } from '@/lib/client-payment-rules'
 import { getPayoutSettings } from '@/lib/payout-settings'
 import { businessDayKey, businessNow, businessTodayKey } from '@/lib/business-time'
-import { stopClient, restartClient, PauseError } from '@/lib/pause'
+import { stopClient, restartClient, hasClientStop, PauseError } from '@/lib/pause'
 import { z } from 'zod'
 
 const stopRestartDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Dates must be YYYY-MM-DD')
@@ -239,6 +239,9 @@ export async function PUT(
     // the request, today in Los Angeles when not given.
     const isActiveChanging = clientData.isActive !== undefined
     let previousIsActive: boolean | undefined
+    // A stop set for a later day leaves the client active until then
+    // (lib/pause.ts), so "stopped" means a stop is set, begun or not.
+    let stopSet = false
 
     if (isActiveChanging) {
       const existing = await prisma.client.findUnique({
@@ -246,9 +249,10 @@ export async function PUT(
         select: { isActive: true },
       })
       previousIsActive = existing?.isActive ?? true
+      stopSet = await hasClientStop(params.id)
     }
-    const isStopping = isActiveChanging && previousIsActive === true && clientData.isActive === false
-    const isRestarting = isActiveChanging && previousIsActive === false && clientData.isActive === true
+    const isStopping = isActiveChanging && previousIsActive === true && !stopSet && clientData.isActive === false
+    const isRestarting = isActiveChanging && (previousIsActive === false || stopSet) && clientData.isActive === true
     const dates = stopRestartSchema.safeParse(body)
     if (!dates.success) {
       return NextResponse.json({ error: dates.error.errors[0].message }, { status: 400 })

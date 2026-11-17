@@ -18,6 +18,13 @@ export interface PauseNote {
   text: string
   /** An open-ended pause with no restart yet: a restart date can be set. */
   canRestart: boolean
+  /**
+   * With canRestart, the first day a restart can be set for ("yyyy-MM-dd"):
+   * after the pause starts, and not in the past. The restart dialog opens on
+   * it; it used to open on today, which is refused for a pause that has not
+   * started yet (Nov 17 test round).
+   */
+  earliestRestart?: string
   /** A pause can be undone from here; a client stop is restarted from the client menu instead. */
   canUndo: boolean
 }
@@ -61,6 +68,7 @@ export function pauseNotes(schedules: readonly PausedInterval[], todayKey: strin
       scheduleId: s.id,
       text: `${started ? "Paused" : "Pausing"} from ${day(from)}${to ? restart : " until a restart is set"}${named}`,
       canRestart: !to,
+      ...(!to ? { earliestRestart: nextDay(from) > todayKey ? nextDay(from) : todayKey } : {}),
       canUndo: true,
     })
   }

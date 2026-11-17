@@ -10,7 +10,7 @@ import { TrialStatusPanel } from "../cockpit/trial-status-panel"
 import type { ClientWithDetails } from "@/lib/types"
 import type { ClientListFactResult } from "@/lib/client-listing-facts"
 import { deriveClientStatus, STATUS_META, type ClientMonthFigure } from "@/lib/client-listing"
-import { businessDayKey } from "@/lib/business-time"
+import { businessDayKey, businessTodayKey } from "@/lib/business-time"
 import {
   arrivalInfo,
   billingStatus,
@@ -120,8 +120,12 @@ export function ProfileView({ client: initialClient, onDataChange }: { client: C
   const editLocationPhoto = (loc: { id: string; name: string }) =>
     setPhotoFor({ owner: "location", id: loc.id, name: loc.name, url: locationPhotos.find(p => p.id === loc.id)?.url ?? null })
 
+  // Only services still running: a schedule that ended (an earlier rate
+  // period kept for history) has nothing left to pause, and listing it beside
+  // the current one gave two identical choices (Nov 17 test round).
+  const todayKey = businessTodayKey()
   const pausable = client.locations.flatMap(loc =>
-    (loc.schedules || []).filter(s => s.isActive && !s.pauseFrom).map(s => ({
+    (loc.schedules || []).filter(s => s.isActive && !s.pauseFrom && (!s.endDate || (businessDayKey(s.endDate) ?? "") >= todayKey)).map(s => ({
       id: s.id,
       locationName: loc.name,
       cadence: scheduleHeadline(s),
@@ -129,6 +133,11 @@ export function ProfileView({ client: initialClient, onDataChange }: { client: C
       flatCleaner: s.subcontractorPayType === "FLAT_RATE",
     })),
   )
+
+  // A stop set for a later day leaves the client active until then
+  // (lib/pause.ts); it is still restarted (cancelled) from this menu.
+  const stopSet = client.locations.some(loc =>
+    (loc.schedules || []).some(s => (s as { pauseKind?: string | null }).pauseKind === "CLIENT_STOP" && s.pauseFrom && !s.pauseTo))
 
   const afterStopRestart = () => {
     setStopMode(null)
@@ -240,7 +249,7 @@ export function ProfileView({ client: initialClient, onDataChange }: { client: C
                     <div onClick={() => setMenuOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 55 }} />
                     <div style={{ position: "absolute", top: "calc(100% + 6px)", right: 0, width: 190, background: "#fff", border: `1px solid ${C.border}`, borderRadius: 11, boxShadow: "0 14px 40px rgba(40,30,10,0.18)", padding: 5, zIndex: 56 }}>
                       <div className="cfp-menu-item" onClick={() => { setMenuOpen(false); setRenaming(true) }}>Rename</div>
-                      {client.isActive
+                      {client.isActive && !stopSet
                         ? <div className="cfp-menu-item" style={{ color: "#b4413a" }} onClick={() => { setMenuOpen(false); setStopMode("stop") }}>Stop client</div>
                         : <div className="cfp-menu-item" onClick={() => { setMenuOpen(false); setStopMode("restart") }}>Restart client</div>}
                     </div>

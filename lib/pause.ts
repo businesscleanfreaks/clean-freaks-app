@@ -522,7 +522,11 @@ export async function undoPause(scheduleId: string): Promise<{ restoredVisits: n
  * Stop a client from `fromKey`: every service still running then gets an
  * open-ended pause (CLIENT_STOP), so its visits from that day go and nothing
  * before it changes. One-off visits from that day that are not invoiced or
- * paid are removed too. The client is marked inactive.
+ * paid are removed too. The client is marked inactive once the stop has
+ * begun: today for a stop from today, otherwise by the nightly job on the
+ * stop day (deactivateStartedStops). Until then they are still a client with
+ * cleans to do, on every screen (Nov 17 test round: a stop from Dec 14 took
+ * the client off the Dashboard for November straight away).
  */
 export async function stopClient(
   clientId: string,
@@ -557,8 +561,32 @@ export async function stopClient(
     select: { id: true },
   })
   if (oneOffs.length > 0) await prisma.job.deleteMany({ where: { id: { in: oneOffs.map(j => j.id) } } })
-  await prisma.client.update({ where: { id: clientId }, data: { isActive: false } })
+  if (from <= today) await prisma.client.update({ where: { id: clientId }, data: { isActive: false } })
   return { paused, oneOffsRemoved: oneOffs.length }
+}
+
+/** True when the client has a stop set that has not been restarted (begun or not). */
+export async function hasClientStop(clientId: string): Promise<boolean> {
+  const n = await prisma.schedule.count({
+    where: { location: { clientId }, pauseKind: 'CLIENT_STOP', pauseTo: null, pauseFrom: { not: null } },
+  })
+  return n > 0
+}
+
+/**
+ * The nightly half of stopClient: clients whose stop day has come are marked
+ * inactive. Run after the night's visits are marked done, so the last cleans
+ * before the stop are counted first.
+ */
+export async function deactivateStartedStops(todayKey: string = businessTodayKey()): Promise<number> {
+  const res = await prisma.client.updateMany({
+    where: {
+      isActive: true,
+      locations: { some: { schedules: { some: { pauseKind: 'CLIENT_STOP', pauseTo: null, pauseFrom: { lte: store(todayKey) } } } } },
+    },
+    data: { isActive: false },
+  })
+  return res.count
 }
 
 /**

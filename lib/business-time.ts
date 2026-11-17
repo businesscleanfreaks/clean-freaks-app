@@ -91,6 +91,20 @@ export function businessToday(now: Date = new Date()): Date {
   return new Date(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate(), 12, 0, 0))
 }
 
+/**
+ * The last moment of today in Los Angeles, in businessNow's terms. A visit
+ * (stored at noon of its day) dated on or before this has come due: it counts
+ * from the start of its day, not from noon. Every pay screen and the payment
+ * amount use this one cutoff, so they agree at every hour (Nov 17: the
+ * Cleaners page and a cleaner's profile used the clock time instead, and from
+ * midnight to noon left out a clean that To-do and the payment counted).
+ */
+export function endOfBusinessToday(now: Date = new Date()): Date {
+  const end = businessNow(now)
+  end.setHours(23, 59, 59, 999)
+  return end
+}
+
 /** Today in Los Angeles as "yyyy-MM-dd". */
 export function businessTodayKey(now: Date = new Date()): string {
   return businessDayKey(now) as string

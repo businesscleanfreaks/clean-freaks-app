@@ -184,6 +184,15 @@ export function planScheduleJobReconciliation(
     // scheduled appeared in the past · 52 of them in the live data, and a
     // doubled flat-rate month (audit #9, #10).
     const effectiveStartDate = utcDateOnly(new Date(schedule.startDate))
+    // Nor before the weeks it is on were picked. Moving a running
+    // every-two-weeks client to the other week ("Which week is this client
+    // on?") sets the anchor to its first clean on the new weeks: the cleans
+    // before that, on the old weeks, are the history, and filling the past in
+    // on the new weeks added cleans that never happened (Nov 17 test round:
+    // four extra past cleans for Interior Doors Co. the moment October was
+    // looked at, each about to be marked done, billed and paid).
+    const anchorDay = schedule.cadenceAnchor ? utcDateOnly(new Date(schedule.cadenceAnchor)) : null
+    const fillFrom = anchorDay && anchorDay > effectiveStartDate ? anchorDay : effectiveStartDate
 
     const candidateDates = calculateScheduleDates({
       frequency: schedule.frequency,
@@ -194,7 +203,7 @@ export function planScheduleJobReconciliation(
       customDates: schedule.customDates,
       excludedDates: schedule.excludedDates,
       endDate: schedule.endDate,
-    }, rangeEnd).filter((date) => date >= rangeStart && date <= rangeEnd)
+    }, rangeEnd).filter((date) => date >= rangeStart && date >= fillFrom && date <= rangeEnd)
 
     if (candidateDates.length === 0) continue
 

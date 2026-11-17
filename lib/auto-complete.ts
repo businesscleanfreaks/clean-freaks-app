@@ -15,14 +15,18 @@ export interface PastVisit {
   date: Date
   clientActive: boolean
   /** Null for a one-off job. */
-  schedule: { isActive: boolean; endDate: Date | null; pauseFrom: Date | null; pauseTo: Date | null } | null
+  schedule: { isActive: boolean; endDate: Date | null; pauseFrom: Date | null; pauseTo: Date | null; pauseKind?: string | null } | null
 }
 
 const day = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
 
 export function completesTonight(visit: PastVisit): boolean {
-  if (!visit.clientActive) return false
   const s = visit.schedule
+  // A client stopped with a date (lib/pause.ts) has the stop on each service
+  // as a pause, which the checks below already honour: their cleans before
+  // the stop day are real and still get marked. Any other inactive client
+  // (stopped before stops had dates) completes nothing.
+  if (!visit.clientActive && s?.pauseKind !== 'CLIENT_STOP') return false
   if (!s) return true // a one-off job
   if (!s.isActive) return false
   const d = day(visit.date)

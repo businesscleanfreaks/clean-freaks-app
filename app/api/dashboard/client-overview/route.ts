@@ -6,7 +6,7 @@ import { logger } from "@/lib/logger"
 import { handleApiError } from "@/lib/api-error-handler"
 import { requireAuth } from "@/lib/auth"
 import { businessNow } from "@/lib/business-time"
-import { projectSingleScheduleForMonth, type ProjectableSchedule } from "@/lib/schedule-projection"
+import { type ProjectableSchedule } from "@/lib/schedule-projection"
 import { getAverageScheduleOccurrencesPerMonth } from "@/lib/schedule-averages"
 import { getPrimaryScheduleForDisplay, getScheduleLifecycle, sortSchedulesForDisplay } from "@/lib/schedule-timing"
 import { ensureOperationalDataForDateRange } from "@/lib/operational-reconciliation"
@@ -27,13 +27,13 @@ export async function GET(request: NextRequest) {
     const now = businessNow()
     const period = monthPeriod(year, month, now)
     const { periodStart, periodEnd, isPastMonth } = period
-    // The current month is counted from its visits too, done and still to
-    // come, not projected from the schedules: a projection cannot see skips,
-    // moved cleans, one-off jobs or a plan that changed partway through, so
-    // October came out $2,074 off Josh's sheet. Later months, whose visits
-    // may not exist yet, stay a projection.
-    const isCurrentMonth = !isPastMonth && periodStart <= now
-    const fromVisits = isPastMonth || isCurrentMonth
+    // Every month is counted from its visits, done and still to come, the
+    // same visits the invoice bills: a projection from the schedules cannot
+    // see skips, moved cleans, one-off jobs, a plan that changed partway
+    // through, or a break (October came out $2,074 off Josh's sheet; in the
+    // Nov 17 test round a December break showed on the invoice but not here,
+    // and the month after it showed $0). The visits for the month are filled
+    // in just below before anything is counted, so a later month has them too.
 
     await ensureOperationalDataForDateRange({
       startDate: periodStart,
@@ -46,8 +46,10 @@ export async function GET(request: NextRequest) {
     // Get all clients with their schedules, locations, and add-ons
     // A past month is history. An account that has since been deactivated still
     // did the work, so its figures must not disappear from the month it worked.
+    // Any month: a client stopped partway through it did that month's work
+    // until the stop, and the invoice bills it. Clients with no work in the
+    // month and no service running are left out below.
     const clients = await prisma.client.findMany({
-      where: isPastMonth ? {} : { isActive: true },
       include: {
         locations: {
           include: {
@@ -68,22 +70,20 @@ export async function GET(request: NextRequest) {
 
     // The month's visits, the same ones the Clients list and the profile count
     // (lib/month-figures.ts), grouped by client-schedule below.
-    const pastJobs = fromVisits ? await monthVisits(period) : []
+    const pastJobs = await monthVisits(period)
 
     type PastJob = typeof pastJobs[number]
     const jobsByClientSchedule = new Map<string, PastJob[]>()
 
-    if (fromVisits) {
-      pastJobs.forEach(job => {
-        const key = `${job.location.clientId}-${job.scheduleId || 'one-off'}`
-        if (!jobsByClientSchedule.has(key)) {
-          jobsByClientSchedule.set(key, [])
-        }
-        jobsByClientSchedule.get(key)!.push(job)
-      })
+    pastJobs.forEach(job => {
+      const key = `${job.location.clientId}-${job.scheduleId || 'one-off'}`
+      if (!jobsByClientSchedule.has(key)) {
+        jobsByClientSchedule.set(key, [])
+      }
+      jobsByClientSchedule.get(key)!.push(job)
+    })
 
-      logger.debug(`[client-overview] Past month: found ${pastJobs.length} completed jobs`)
-    }
+    logger.debug(`[client-overview] Past month: found ${pastJobs.length} completed jobs`)
 
     // The month's figures, from the month's work. Grouped by the schedule each
     // job was actually on · taken from the job, so a schedule that has since
@@ -92,7 +92,7 @@ export async function GET(request: NextRequest) {
     const periodTotalsByClient_result = withPauseMoney(
       periodTotalsByClient(toPeriodJobs(pastJobs)),
       monthKeyOf(period),
-      fromVisits ? await pauseMoneyForPeriods([period]) : { byClient: new Map(), byPayGroup: new Map(), byLocation: new Map() },
+      await pauseMoneyForPeriods([period]),
     )
 
     // Calculate AVG and Period data for each client
@@ -104,7 +104,7 @@ export async function GET(request: NextRequest) {
       // their one-off work was ever looked at · so one-off-only accounts, and
       // accounts whose schedule has since ended, vanished from past months.
       const periodWork = totalsFor(periodTotalsByClient_result, client.id)
-      if (schedules.length === 0 && !(fromVisits && periodWork.jobCount > 0)) {
+      if ((schedules.length === 0 || !client.isActive) && !(periodWork.jobCount > 0)) {
         return null // Skip clients with no active schedules and no work that month
       }
 
@@ -184,32 +184,14 @@ export async function GET(request: NextRequest) {
                              addonFreq === 'EVERY_6_WEEKS' ? 'every 6 weeks' : addonFreq.toLowerCase()
           addOns.push(`${addon.description}: $${addon.clientRate} ${freqDisplay}${addon.subcontractorRate > 0 ? `, Cleaner $${addon.subcontractorRate}` : ''}`)
         })
-
-        // ── Period projection ──
-        // Only for months still to come. A past or current month is computed
-        // once, below, from the jobs themselves: doing it here meant it was
-        // computed inside a loop over the schedules current TODAY, so work on
-        // a schedule that has since ended was fetched and never counted.
-        if (!fromVisits) {
-          const projection = projectSingleScheduleForMonth(
-            projectableSchedule,
-            year,
-            month
-          )
-          periodRevenue += projection.revenue
-          periodCleanerCost += projection.workerPayments
-          periodJobCount += projection.jobCount
-        }
       })
 
-      // A past or current month, from its visits · every schedule they are on,
-      // ended or not, plus one-off work, at the rates on record.
-      if (fromVisits) {
-        const actual = totalsFor(periodTotalsByClient_result, client.id)
-        periodRevenue = actual.revenue
-        periodCleanerCost = actual.cleanerCost
-        periodJobCount = actual.jobCount
-      }
+      // The month, from its visits: every schedule they are on, ended or not,
+      // plus one-off work, at the rates on record.
+      const actual = totalsFor(periodTotalsByClient_result, client.id)
+      periodRevenue = actual.revenue
+      periodCleanerCost = actual.cleanerCost
+      periodJobCount = actual.jobCount
 
       // One-off work is included in the figures above, by the same pass.
 
@@ -247,7 +229,7 @@ export async function GET(request: NextRequest) {
           avgAddonRevenue,
           avgAddonCleanerCost,
           scheduleCount: schedules.length,
-          oneOffCount: fromVisits ? (jobsByClientSchedule.get(`${client.id}-one-off`) || []).length : 0,
+          oneOffCount: (jobsByClientSchedule.get(`${client.id}-one-off`) || []).length,
         }
       }
     }).filter(Boolean)

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { businessNow, businessTodayKey } from '@/lib/business-time'
+import { businessTodayKey, endOfBusinessToday } from '@/lib/business-time'
 import { prisma } from '@/lib/db'
 import { requireAuth } from '@/lib/auth'
 import { logger } from '@/lib/logger'
@@ -74,7 +74,7 @@ export async function GET(
           // work that happened, work due by now, and cancellations with a fee.
           OR: [
             { status: 'COMPLETED' },
-            { status: 'SCHEDULED', date: { lte: businessNow() } },
+            { status: 'SCHEDULED', date: { lte: endOfBusinessToday() } },
             { status: 'CANCELLED', cancellationFee: { gt: 0 } },
           ],
         },

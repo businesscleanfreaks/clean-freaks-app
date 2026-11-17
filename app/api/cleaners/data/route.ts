@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { getErrorMessage } from '@/lib/logger'
 import { requireAuth } from '@/lib/auth'
-import { businessNow, businessTodayKey } from '@/lib/business-time'
+import { businessNow, businessTodayKey, endOfBusinessToday } from '@/lib/business-time'
 import {
   accountOwed,
   clampDay,
@@ -59,6 +59,8 @@ export async function GET(request: Request) {
     }
     const { start, end } = monthRange(period)
     const now = businessNow()
+    // Visits count from the start of their day, as on To-do (lib/business-time.ts).
+    const dueBy = endOfBusinessToday()
 
     const [cleaners, jobs, receipts, payments, vendors, consumables] = await Promise.all([
       prisma.subcontractor.findMany({
@@ -81,7 +83,7 @@ export async function GET(request: Request) {
           date: { gte: start, lte: end },
           OR: [
             { status: 'COMPLETED' },
-            { status: 'SCHEDULED', date: { lte: now } },
+            { status: 'SCHEDULED', date: { lte: dueBy } },
             // A cancelled clean still owes the cleaner its gas fee.
             { status: 'CANCELLED', cancellationFee: { gt: 0 } },
           ],
@@ -187,7 +189,7 @@ export async function GET(request: Request) {
               // The vendor payment route only settles one-offs, so anything on a
               // schedule must not be offered here as payable.
               scheduleId: null,
-              OR: [{ status: 'COMPLETED' }, { status: 'SCHEDULED', date: { lte: now } }],
+              OR: [{ status: 'COMPLETED' }, { status: 'SCHEDULED', date: { lte: dueBy } }],
             },
             select: {
               id: true,

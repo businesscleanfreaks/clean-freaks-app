@@ -5,6 +5,7 @@ import { businessNow } from '@/lib/business-time'
 import { authorizeCron } from '@/lib/cron-auth'
 import { alertOperationalIssue } from '@/lib/error-alerting'
 import { completesTonight } from '@/lib/auto-complete'
+import { deactivateStartedStops } from '@/lib/pause'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,7 +29,7 @@ export async function POST(request: Request) {
         id: true,
         date: true,
         location: { select: { client: { select: { isActive: true } } } },
-        schedule: { select: { isActive: true, endDate: true, pauseFrom: true, pauseTo: true } },
+        schedule: { select: { isActive: true, endDate: true, pauseFrom: true, pauseTo: true, pauseKind: true } },
       },
     })
     const ids = past
@@ -41,10 +42,14 @@ export async function POST(request: Request) {
       },
     })
 
+    // After the cleans are marked: clients whose stop day has come.
+    const stopped = await deactivateStartedStops()
+
     return NextResponse.json({ 
       success: true,
       message: `Auto-completed ${result.count} past job(s)`,
-      count: result.count
+      count: result.count,
+      clientsStopped: stopped,
     })
   } catch (error) {
     logger.error('Error auto-completing jobs:', error)

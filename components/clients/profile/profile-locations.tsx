@@ -277,6 +277,7 @@ function PauseStrip({ notes, onChanged }: { notes: PauseNote[]; onChanged: () =>
   const [busy, setBusy] = useState<string | null>(null)
   const [restartFor, setRestartFor] = useState<string | null>(null)
   const [restartDay, setRestartDay] = useState("")
+  const [restartMin, setRestartMin] = useState("")
   const today = businessTodayKey()
 
   const undo = async (scheduleId: string) => {
@@ -320,7 +321,7 @@ function PauseStrip({ notes, onChanged }: { notes: PauseNote[]; onChanged: () =>
           <span style={{ fontSize: 12.5, fontWeight: 700, color: C.amber }}>{n.text}</span>
           <span style={{ display: "flex", gap: 12, flex: "none" }}>
             {n.canRestart && (
-              <LinkAction onClick={() => { setRestartDay(today); setRestartFor(n.scheduleId) }}>Set Restart</LinkAction>
+              <LinkAction onClick={() => { const first = n.earliestRestart ?? today; setRestartDay(first); setRestartMin(first); setRestartFor(n.scheduleId) }}>Set Restart</LinkAction>
             )}
             {n.canUndo && (
               <LinkAction onClick={() => undo(n.scheduleId)}>{busy === n.scheduleId ? "Undoing…" : "Undo"}</LinkAction>
@@ -345,7 +346,7 @@ function PauseStrip({ notes, onChanged }: { notes: PauseNote[]; onChanged: () =>
             Visits come back from this date only, on the usual weeks, with their skips.
           </p>
           <Field label="Restart on">
-            <input type="date" className="cfp-input" min={today} value={restartDay} onChange={e => setRestartDay(e.target.value)} />
+            <input type="date" className="cfp-input" min={restartMin || today} value={restartDay} onChange={e => setRestartDay(e.target.value)} />
           </Field>
         </Modal>
       )}

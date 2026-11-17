@@ -1148,7 +1148,11 @@ export async function GET(request: Request) {
       },
       {
         headers: {
-          'Cache-Control': 's-maxage=15, stale-while-revalidate=60',
+          // Not cached anywhere. With s-maxage=15, stale-while-revalidate=60 a
+          // client invoiced a moment ago still came back READY for up to 75
+          // seconds, so the Invoices list showed it twice: as the sent invoice
+          // and again under "To send" (found in the Nov 17 test round).
+          'Cache-Control': 'private, no-store',
         },
       }
     )

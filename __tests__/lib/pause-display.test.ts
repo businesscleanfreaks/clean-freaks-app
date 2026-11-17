@@ -20,8 +20,21 @@ describe('what a location says about its pauses', () => {
       { id: 'p', pauseFrom: noon('2026-11-01'), pauseTo: null, pauseKind: 'PAUSE' },
       { id: 'q', pauseFrom: noon('2026-11-09'), pauseTo: noon('2026-11-30'), pauseKind: 'PAUSE' },
     ], '2026-11-02')).toEqual([
-      { scheduleId: 'p', text: 'Paused from Nov 1 until a restart is set', canRestart: true, canUndo: true },
+      { scheduleId: 'p', text: 'Paused from Nov 1 until a restart is set', canRestart: true, earliestRestart: '2026-11-02', canUndo: true },
       { scheduleId: 'q', text: 'Pausing from Nov 9, restarts Dec 1', canRestart: false, canUndo: true },
+    ])
+  })
+
+  it('the restart dialog opens on the first day it can restart: after the pause starts, not in the past', () => {
+    const notes = pauseNotes([
+      { id: 'future', pauseFrom: noon('2026-12-07'), pauseTo: null, pauseKind: 'PAUSE' },
+      { id: 'started', pauseFrom: noon('2026-11-01'), pauseTo: null, pauseKind: 'PAUSE' },
+      { id: 'today', pauseFrom: noon('2026-11-17'), pauseTo: null, pauseKind: 'PAUSE' },
+    ], '2026-11-17')
+    expect(notes.map(n => [n.scheduleId, n.earliestRestart])).toEqual([
+      ['future', '2026-12-08'],
+      ['started', '2026-11-17'],
+      ['today', '2026-11-18'],
     ])
   })
 

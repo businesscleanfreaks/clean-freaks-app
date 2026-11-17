@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { format } from "date-fns"
 import { prisma } from "@/lib/db"
 import { requireAuth } from "@/lib/auth"
-import { businessNow } from "@/lib/business-time"
+import { businessNow, endOfBusinessToday } from "@/lib/business-time"
 import { getBillingStartDate } from "@/lib/billing-settings"
 import { getEffectiveCadence, isJobPayable, getPayableStatusText } from "@/lib/payment-cadence"
 import type { CadenceSubcontractorInfo, CadenceScheduleInfo, CadenceJobInfo } from "@/lib/payment-cadence"
@@ -114,8 +114,7 @@ export async function GET(request: Request) {
   try {
     await requireAuth()
     const billingStartDate = await getBillingStartDate()
-    const today = businessNow()
-    today.setHours(23, 59, 59, 999)
+    const today = endOfBusinessToday()
 
     // Selected month (for paid history). Owed is "now" and only shown for the
     // current month; past months show what was paid then.

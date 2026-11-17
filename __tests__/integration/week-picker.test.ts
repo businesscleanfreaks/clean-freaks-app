@@ -12,6 +12,8 @@ import { POST as createSchedule } from '@/app/api/schedules/route'
 import { PUT as putSchedule } from '@/app/api/schedules/[id]/route'
 import { POST as previewRoute } from '@/app/api/schedules/preview/route'
 import { POST as autoGenerate } from '@/app/api/jobs/auto-generate/route'
+import { GET as byDateRange } from '@/app/api/jobs/by-date-range/route'
+import { GET as dashboard } from '@/app/api/dashboard/client-overview/route'
 
 /**
  * Week 2, item 3: which week an every-two-weeks client is on.
@@ -96,6 +98,36 @@ describe('fixing the week of a running every-two-weeks client', () => {
     const after = await days(s.id)
     expect(after.filter(d => d >= '2026-11-04').slice(0, 3)).toEqual(['2026-11-10', '2026-11-24', '2026-12-08'])
     expect(after).toContain('2026-10-20') // the past clean stays
+  })
+})
+
+describe('fixing the week, then looking at the past', () => {
+  it('the past stays exactly as it was: no cleans are filled in on the new weeks', async () => {
+    // Nov 17 test round: four past cleans appeared on the new weeks for
+    // Interior Doors Co. the moment October was opened after its week was
+    // fixed, each about to be marked done, billed and paid.
+    const loc = await place('Past Kept Co')
+    const s = await prisma.schedule.create({
+      data: { ...tuesdays(loc.id, '', 300), startDate: noon('2026-09-08'), cadenceAnchor: noon('2026-09-08') },
+    })
+    const past = ['2026-09-08', '2026-09-22', '2026-10-06', '2026-10-20', '2026-11-03']
+    for (const d of past) {
+      await prisma.job.create({ data: { locationId: loc.id, scheduleId: s.id, date: noon(d), clientRate: 300, subcontractorRate: 150, status: 'COMPLETED' } })
+    }
+    const octoberBefore = (await (await dashboard(new Request('http://test/d?year=2026&month=9') as never)).json()).clients
+      .find((c: { name?: string } | null) => c?.name === 'Past Kept Co')?.periodRevenue
+
+    expect((await putSchedule(body({ cadenceAnchor: '2026-11-10' }, 'PUT'), ctx(s.id))).status).toBe(200)
+    // Open the calendar on September to November, and the Dashboard on October.
+    await byDateRange(new Request('http://test/j?start=2026-09-01&end=2026-11-30'))
+    const octoberAfter = (await (await dashboard(new Request('http://test/d?year=2026&month=9') as never)).json()).clients
+      .find((c: { name?: string } | null) => c?.name === 'Past Kept Co')?.periodRevenue
+
+    const after = await days(s.id)
+    expect(after.filter(d => d < '2026-11-04')).toEqual(past)
+    expect(after.filter(d => d >= '2026-11-04').slice(0, 3)).toEqual(['2026-11-10', '2026-11-24', '2026-12-08'])
+    expect(octoberAfter).toBe(octoberBefore)
+    expect(octoberAfter).toBe(600)
   })
 })
 
