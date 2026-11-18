@@ -304,8 +304,12 @@ export async function GET(request: Request) {
           // A FLAT_RATE recurring account owes its monthly rate ONCE, however
           // many cleans it had. Summing per clean inflated this by the visit
           // count — 12x on the real data.
+          // Read from the account's scheduled work: an account with only
+          // one-off cleans this month is paid per clean, whatever the client's
+          // usual arrangement.
+          const scheduled = accountJobs.find(j => j.scheduleId)
           const payType: 'FLAT_RATE' | 'PER_CLEAN' =
-            (first.schedule?.subcontractorPayType ?? first.location.client.cleanerPayType) === 'FLAT_RATE'
+            scheduled && (scheduled.schedule?.subcontractorPayType ?? scheduled.location.client.cleanerPayType) === 'FLAT_RATE'
               ? 'FLAT_RATE'
               : 'PER_CLEAN'
           // The month's flat pay comes from its cleans (accountOwed), the same

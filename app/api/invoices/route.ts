@@ -11,6 +11,7 @@ import { sendBlockedReason } from '@/lib/invoice-adjustments'
 import { invoiceCandidateKey, periodRange } from '@/lib/invoice-candidate-key'
 import { isValidPeriod as isValidAdjPeriod } from '@/lib/invoice-overview'
 import { invoiceCoverage } from '@/lib/invoice-coverage'
+import { roundCurrency } from '@/lib/pause-credit'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -442,7 +443,8 @@ export async function POST(request: Request) {
         data: {
           invoiceNumber,
           clientId,
-          totalAmount,
+          // To the cent (see the invoice candidates).
+          totalAmount: roundCurrency(totalAmount),
           status: previewOnly ? 'VOID' : 'DRAFT',
           candidateKey,
           billingPeriodStart: billingPeriod?.start ?? null,

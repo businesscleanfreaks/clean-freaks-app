@@ -12,6 +12,7 @@ import { consumableLinesFor, type ConsumableKind } from '@/lib/consumables'
 import { requireAuth } from '@/lib/auth'
 import { flatBillingGroups, groupOverlapsPeriod, intervalForPeriod, midMonthPriceChange } from '@/lib/flat-rate-groups'
 import { recurringLineDescription, type CoverageKind } from '@/lib/invoice-coverage'
+import { roundCurrency } from '@/lib/pause-credit'
 
 export const dynamic = 'force-dynamic'
 
@@ -961,7 +962,9 @@ export async function GET(request: Request) {
               scheduleSummary,
               lineItems: scopedLineItems,
               exceptions: scopedExceptions,
-              total: scopedTotal,
+              // To the cent: a credit to the cent left float noise
+              // ($333.33000000000004), and a payment of $333.33 would leave it owing.
+              total: roundCurrency(scopedTotal),
               existingInvoiceId,
               existingInvoiceNumber,
               existingInvoiceStatus,
@@ -981,7 +984,7 @@ export async function GET(request: Request) {
             scheduleSummary,
             lineItems,
             exceptions: dedupedExceptions,
-            total: existingInvoiceId ? Number(existingInvoice?.totalAmount || total) : total,
+            total: existingInvoiceId ? Number(existingInvoice?.totalAmount || total) : roundCurrency(total),
             existingInvoiceId,
             existingInvoiceNumber,
             existingInvoiceStatus,

@@ -132,8 +132,11 @@ export async function GET(
       const first = list[0]
       const done = list.filter(j => j.status === 'COMPLETED')
       const skipped = list.filter(j => j.status === 'CANCELLED')
-      const flat =
-        (first.schedule?.subcontractorPayType ?? first.location.client.cleanerPayType) === 'FLAT_RATE'
+      // As on the Cleaners page: read from the scheduled work; one-off cleans
+      // alone are paid per clean.
+      const scheduled = list.find(j => j.scheduleId) ?? null
+      const flat = !!scheduled &&
+        (scheduled.schedule?.subcontractorPayType ?? scheduled.location.client.cleanerPayType) === 'FLAT_RATE'
       return {
         id: locationId,
         clientId: first.location.client.id,
@@ -143,7 +146,7 @@ export async function GET(
         frequency: first.schedule?.frequency ?? null,
         payType: flat ? 'FLAT_RATE' : 'PER_CLEAN',
         rate: flat
-          ? first.schedule?.defaultSubcontractorRate ?? first.subcontractorRate
+          ? scheduled?.schedule?.defaultSubcontractorRate ?? first.subcontractorRate
           : first.subcontractorRate,
         completedCount: done.length,
         scheduledCount: list.length,

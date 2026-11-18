@@ -31,6 +31,57 @@ describe('reading the calendar', () => {
   })
 })
 
+/** A small calendar, as Google writes one, from the parts given. */
+const ics = (...events: string[]) => [
+  'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Google Inc//Google Calendar 70.9054//EN',
+  ...events.flatMap(e => ['BEGIN:VEVENT', ...e.trim().split('\n').map(l => l.trim()), 'END:VEVENT']),
+  'END:VCALENDAR',
+].join('\r\n')
+
+describe('two repeating cleans at the same time (Josh, Nov 18)', () => {
+  // Oct 2: OG Slimes and Bad Ladder both start at 9:00 AM. Bad Ladder's Oct 2
+  // clean was changed on its own in Google Calendar. That change replaced OG
+  // Slimes' clean too, so the check said OG Slimes was only in the app and
+  // Bad Ladder was twice in Google Calendar.
+  const oct2 = ics(
+    `UID:og-slimes\nSUMMARY:OG Slimes Office: Ricardo\nDTSTART;TZID=America/Los_Angeles:20260710T090000\nDTEND;TZID=America/Los_Angeles:20260710T120000\nRRULE:FREQ=WEEKLY`,
+    `UID:bad-ladder\nSUMMARY:Bad Ladder: Maggie\nDTSTART;TZID=America/Los_Angeles:20260703T090000\nDTEND;TZID=America/Los_Angeles:20260703T100000\nRRULE:FREQ=WEEKLY;BYDAY=FR,TU`,
+    `UID:bad-ladder\nSUMMARY:Bad Ladder: Maggie\nRECURRENCE-ID;TZID=America/Los_Angeles:20261002T090000\nDTSTART;TZID=America/Los_Angeles:20261002T093000\nDTEND;TZID=America/Los_Angeles:20261002T103000`,
+  )
+
+  it("a change to one clean doesn't touch another clean at the same time", () => {
+    expect(calendarEvents(oct2, '2026-10-02', '2026-10-02').map(e => `${e.start} ${e.title}`)).toEqual([
+      '09:00 OG Slimes Office: Ricardo',
+      '09:30 Bad Ladder: Maggie',
+    ])
+  })
+
+  // Nov 13: Bel-Air Dry Cleaners' 6 PM clean moved to Nov 18. That took
+  // Libertas' and All Souls' 6 PM cleans off Nov 13 as well.
+  const nov13 = ics(
+    `UID:libertas\nSUMMARY:Libertas College Preparatory Charter School: Celeste Team\nDTSTART;TZID=America/Los_Angeles:20260904T180000\nDTEND;TZID=America/Los_Angeles:20260904T190000\nRRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR`,
+    `UID:all-souls\nSUMMARY:All Souls World Language Catholic School: Celeste Cleaning Co\nDTSTART;TZID=America/Los_Angeles:20260810T180000\nDTEND;TZID=America/Los_Angeles:20260810T200000\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR`,
+    `UID:bel-air\nSUMMARY:Bel-Air Dry Cleaners: Sheyla\nDTSTART;TZID=America/Los_Angeles:20260821T180000\nDTEND;TZID=America/Los_Angeles:20260821T190000\nRRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=FR`,
+    `UID:bel-air\nSUMMARY:Bel-Air Dry Cleaners: Sheyla\nRECURRENCE-ID;TZID=America/Los_Angeles:20261113T180000\nDTSTART;TZID=America/Los_Angeles:20261118T180000\nDTEND;TZID=America/Los_Angeles:20261118T190000`,
+  )
+
+  it('a clean moved away takes only itself off the day', () => {
+    const day = (d: string) => calendarEvents(nov13, d, d).map(e => titlePlace(e.title).place).sort()
+    expect(day('2026-11-13')).toEqual(['All Souls World Language Catholic School', 'Libertas College Preparatory Charter School'])
+    expect(day('2026-11-18')).toEqual(['All Souls World Language Catholic School', 'Bel-Air Dry Cleaners', 'Libertas College Preparatory Charter School'])
+  })
+
+  it('Google splitting a repeating clean ("this and following") keeps both halves', () => {
+    const split = ics(
+      `UID:libertas\nSUMMARY:Libertas College Preparatory Charter School: Lina\nDTSTART;TZID=America/Los_Angeles:20260831T180000\nDTEND;TZID=America/Los_Angeles:20260831T190000\nRRULE:FREQ=WEEKLY;UNTIL=20260904T065959Z;BYDAY=MO,TU,WE,TH,FR`,
+      `UID:libertas\nSUMMARY:Libertas College Preparatory Charter School: Celeste Team\nDTSTART;TZID=America/Los_Angeles:20260904T180000\nDTEND;TZID=America/Los_Angeles:20260904T190000\nRRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR`,
+    )
+    expect(calendarEvents(split, '2026-09-02', '2026-09-07').map(e => `${e.day} ${e.title.split(': ')[1]}`)).toEqual([
+      '2026-09-02 Lina', '2026-09-03 Lina', '2026-09-04 Celeste Team', '2026-09-07 Celeste Team',
+    ])
+  })
+})
+
 describe('which place a title means', () => {
   const places: AppPlace[] = [
     { locationId: 'bh', clientId: 'd', clientName: 'Dordick Law Corporation', locationName: 'Dordick Law Corporation (Beverly Hills)' },
@@ -57,14 +108,49 @@ describe('which place a title means', () => {
   })
 
   it('a title that fits two places equally is not guessed, and an alias settles it', () => {
-    const r = placeFor('Everybody Gym (LB): Celeste Cleaning Co.', places, {})
+    // ("Everybody Gym (LB)" used to be the example here; it now reads as Long Beach.)
+    const r = placeFor('Dordick Law: Maggie', places, {})
     expect(r.place).toBeNull()
-    expect(r.candidates.length).toBeGreaterThan(1)
-    expect(placeFor('Everybody Gym (LB): Celeste Cleaning Co.', places, { 'everybody gym lb': 'eg-lb' }).place?.locationId).toBe('eg-lb')
+    expect(r.candidates.map(c => c.locationId).sort()).toEqual(['bh', 'dtla'])
+    expect(placeFor('Dordick Law: Maggie', places, { 'dordick law': 'dtla' }).place?.locationId).toBe('dtla')
   })
 
   it('a title like no client is not placed', () => {
     expect(placeFor('Bria Little Residential Deep Clean: Juan', places, {}).place).toBeNull()
+  })
+})
+
+describe('titles: skipped cleans and Long Beach (Josh, Nov 18)', () => {
+  it('"SKIP" in front of a title is a skipped clean, like "CANCELLED"', () => {
+    expect(titlePlace('SKIP - Lure Digital: Maggie')).toEqual({ place: 'Lure Digital', cancelled: true })
+    expect(titlePlace('SKIP Everybody Gym (LA): Celeste Cleaning Co.')).toEqual({ place: 'Everybody Gym (LA)', cancelled: true })
+    expect(titlePlace('Skipper Studio: Lina').cancelled).toBe(false)
+  })
+
+  it('"(LB)" is the Long Beach location', () => {
+    const gyms: AppPlace[] = ['Everybody Gym LA', 'Everybody Gym Long Beach', 'Sibling LA'].map((name, i) => ({
+      locationId: `g${i}`, clientId: 'eg', clientName: 'Everybody Gym (LA+LB) / Sibling LA', locationName: name,
+    }))
+    expect(placeFor('Everybody Gym (LB): Celeste Cleaning Co.', gyms, {}).place?.locationName).toBe('Everybody Gym Long Beach')
+    expect(placeFor('Everybody Gym (LA): Celeste Cleaning Co.', gyms, {}).place?.locationName).toBe('Everybody Gym LA')
+  })
+})
+
+describe('events the check cannot place', () => {
+  it('lists every one, with its day and time, not just the titles', () => {
+    const places: AppPlace[] = [{ locationId: 'l1', clientId: 'c1', clientName: 'Smash Dink', locationName: 'Smash Dink' }]
+    const ev = (day: string, start: string, title: string) => ({ id: `${title}|${day}`, title, day, start, end: null, cancelled: false })
+    const r = compareSchedules([
+      ev('2026-11-16', '09:00', 'Westside School of Ballet: Ricardo'),
+      ev('2026-11-17', '09:00', 'Westside School of Ballet: Ricardo'),
+      ev('2026-11-17', '14:00', 'Westside School of Ballet: Ricardo'),
+      ev('2026-11-11', '10:00', 'Bria Little Residential Deep Clean: Juan'),
+    ], [], places)
+    expect(r.unplaced.map(u => [u.title, u.events])).toEqual([
+      ['Bria Little Residential Deep Clean: Juan', [{ day: '2026-11-11', start: '10:00' }]],
+      ['Westside School of Ballet: Ricardo', [{ day: '2026-11-16', start: '09:00' }, { day: '2026-11-17', start: '09:00' }, { day: '2026-11-17', start: '14:00' }]],
+    ])
+    expect(r.unplaced.reduce((n, u) => n + u.events.length, 0)).toBe(4)
   })
 })
 

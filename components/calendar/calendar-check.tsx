@@ -23,7 +23,7 @@ interface Group {
   text: string
   lines: Line[]
 }
-interface Unplaced { key: string; title: string; days: string[]; candidates: string[] }
+interface Unplaced { key: string; title: string; days: string[]; events?: { day: string; start: string | null }[]; candidates: string[] }
 interface Result {
   month: string
   fetchedAt: string
@@ -51,6 +51,13 @@ const shiftMonth = (m: string, by: number) => {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`
 }
 const shortDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })
+const clock = (t: string | null) => {
+  if (!t) return "all day"
+  const [h, m] = t.split(":").map(Number)
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`
+}
+/** Every unplaced event, one each (older answers without `events` fall back to the days). */
+const eventsOf = (u: Unplaced) => u.events ?? u.days.map(day => ({ day, start: null as string | null }))
 
 export function CalendarCheck() {
   const [month, setMonth] = useState(() => businessTodayKey().slice(0, 7))
@@ -119,6 +126,9 @@ export function CalendarCheck() {
   })
 
   const total = result ? result.groups.length : 0
+  // Every Google event the check could not tie to a client, counted one by one:
+  // nothing there is compared, so nothing can be allowed to hide there.
+  const unplacedCount = result ? result.unplaced.reduce((n, u) => n + eventsOf(u).length, 0) : 0
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
@@ -175,11 +185,18 @@ export function CalendarCheck() {
             Read {result.events} Google Calendar events for {monthLabel(result.month)} at{" "}
             {new Date(result.fetchedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}, placed {result.matchedEvents} of them,
             and compared {result.checkedVisits} app visits.{" "}
+            {unplacedCount > 0 && (
+              <a href="#unplaced" className="font-semibold text-amber-700 hover:underline">
+                {unplacedCount} event{unplacedCount === 1 ? "" : "s"} couldn&apos;t be placed and aren&apos;t compared: see the list below.
+              </a>
+            )}{" "}
             <button type="button" onClick={() => setEditingAddress(true)} className="font-semibold text-teal-700 hover:underline">Change the address</button>
           </p>
 
           <h2 className="mt-5 text-[15px] font-extrabold text-stone-900">
-            {total === 0 ? "The app and Google Calendar agree." : `${total} thing${total === 1 ? "" : "s"} to check`}
+            {total === 0
+              ? unplacedCount === 0 ? "The app and Google Calendar agree." : "Every event the app could place agrees."
+              : `${total} thing${total === 1 ? "" : "s"} to check`}
           </h2>
           <div className="mt-3 space-y-2">
             {result.groups.map(g => {
@@ -212,9 +229,11 @@ export function CalendarCheck() {
 
           {result.unplaced.length > 0 && (
             <>
-              <h2 className="mt-8 text-[15px] font-extrabold text-stone-900">Google Calendar events the app can&apos;t place</h2>
+              <h2 id="unplaced" className="mt-8 scroll-mt-4 text-[15px] font-extrabold text-stone-900">
+                {unplacedCount} Google Calendar event{unplacedCount === 1 ? "" : "s"} the app can&apos;t place
+              </h2>
               <p className="mt-1 text-[12.5px] text-stone-500">
-                Their names don&apos;t clearly match one client. Pick the place once and the check will use it from then on. If it&apos;s a client the app doesn&apos;t have yet, it&apos;s missing from the app.
+                These aren&apos;t compared with the app, so check each one. Their names don&apos;t clearly match one client. Pick the place once and the check will use it from then on. If it&apos;s a client the app doesn&apos;t have yet, it&apos;s missing from the app.
               </p>
               <div className="mt-3 space-y-2">
                 {result.unplaced.map(u => (
@@ -222,9 +241,16 @@ export function CalendarCheck() {
                     <div className="min-w-0 flex-1">
                       <p className="text-[13.5px] font-bold text-stone-800">&quot;{u.title}&quot;</p>
                       <p className="mt-0.5 text-[12px] text-stone-500">
-                        {u.days.length} day{u.days.length === 1 ? "" : "s"}: {u.days.slice(0, 4).map(shortDay).join(", ")}{u.days.length > 4 ? ` and ${u.days.length - 4} more` : ""}
+                        {eventsOf(u).length} event{eventsOf(u).length === 1 ? "" : "s"}
                         {u.candidates.length > 0 ? `. Could be: ${u.candidates.join(" or ")}` : ""}
                       </p>
+                      <ul className="mt-1.5 flex flex-wrap gap-1.5">
+                        {eventsOf(u).map((e, i) => (
+                          <li key={`${e.day}-${e.start}-${i}`} className="rounded-md border border-stone-200 bg-stone-50 px-2 py-0.5 text-[11.5px] text-stone-700">
+                            {shortDay(e.day)}, {clock(e.start)}
+                          </li>
+                        ))}
+                      </ul>
                     </div>
                     <select
                       defaultValue=""

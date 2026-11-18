@@ -243,6 +243,15 @@ describe("accountOwed", () => {
     expect(accountOwed([clean("a"), clean("b")], "PER_CLEAN", 1000)).toBe(150)
   })
 
+  it("adds a one-off clean at a flat-rate account on top of the month (Josh, Nov 18: InfoCheck Suite 205)", () => {
+    // Maggie: the flat month plus a $140 extra clean on Oct 12.
+    expect(accountOwed([clean("a"), clean("b"), clean("x", { scheduleId: null, rate: 140 })], "FLAT_RATE", 733.33)).toBeCloseTo(873.33, 2)
+    // An account with only the extra clean still owes it.
+    expect(accountOwed([clean("y", { scheduleId: null, rate: 120 })], "FLAT_RATE", 733.33)).toBe(120)
+    // Paid already, or cancelled, it owes nothing more.
+    expect(accountOwed([clean("a"), clean("x", { scheduleId: null, rate: 140, paid: true })], "FLAT_RATE", 733.33)).toBeCloseTo(733.33, 2)
+  })
+
   it("owes nothing once a flat-rate month is paid", () => {
     const items = [clean("a", { paid: true }), clean("b", { paid: true })]
     expect(accountOwed(items, "FLAT_RATE", 1000)).toBe(0)
@@ -280,8 +289,9 @@ describe("accountOwed", () => {
   })
 
   it("does not treat one-off work as earning a flat monthly rate", () => {
+    // The one-off owes its own rate, as the payment pays it, never the month.
     const items = [clean("a", { scheduleId: null })]
-    expect(accountOwed(items, "FLAT_RATE", 1000)).toBe(0)
+    expect(accountOwed(items, "FLAT_RATE", 1000)).toBe(75)
   })
 })
 

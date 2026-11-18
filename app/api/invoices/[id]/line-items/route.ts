@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { requireAuth } from '@/lib/auth'
 import { handleApiError } from '@/lib/api-error-handler'
+import { roundCurrency } from '@/lib/pause-credit'
 
 // Schema for line item updates
 const lineItemSchema = z.object({
@@ -191,7 +192,7 @@ export async function PUT(
       }
 
       // Recalculate total
-      const newTotal = newLineItems.reduce((sum, item) => sum + item.amount, 0)
+      const newTotal = roundCurrency(newLineItems.reduce((sum, item) => sum + item.amount, 0))
       await tx.invoice.update({
         where: { id },
         data: {

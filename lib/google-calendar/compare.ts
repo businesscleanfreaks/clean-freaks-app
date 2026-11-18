@@ -61,6 +61,8 @@ export interface UnplacedTitle {
   key: string
   title: string
   days: string[]
+  /** Every event with this title, each listed (Josh, Nov 18: "so nothing can hide there"). */
+  events: { day: string; start: string | null }[]
   /** Places it matched equally, when more than one. */
   candidates: string[]
 }
@@ -86,17 +88,22 @@ export function normalise(s: string): string {
 
 const ABBREVIATIONS: Record<string, string> = {
   st: 'street', ave: 'avenue', blvd: 'boulevard', rd: 'road', dr: 'drive', ln: 'lane', pl: 'place', ste: 'suite', bldg: 'building',
+  // "Everybody Gym (LB)" is the Long Beach location.
+  lb: 'long beach',
 }
 const words = (s: string) =>
-  normalise(s).split(' ').map(w => ABBREVIATIONS[w] ?? w).filter(w => w && !STOP.has(w))
+  normalise(s).split(' ').flatMap(w => (ABBREVIATIONS[w] ?? w).split(' ')).filter(w => w && !STOP.has(w))
 /** The words run together: "Wake Point" and "Wakepoint" are the same place. */
 const squashed = (s: string) => words(s).join('')
 
-/** "CANCELLED - Burbank Dance Academy: Lina" → place "Burbank Dance Academy", cancelled. */
+/**
+ * "CANCELLED - Burbank Dance Academy: Lina" → place "Burbank Dance Academy",
+ * cancelled. "SKIP - Lure Digital: Maggie" is a skipped clean, read the same.
+ */
 export function titlePlace(title: string): { place: string; cancelled: boolean } {
   let t = title.trim()
-  const cancelled = /^\s*cancel+ed\b/i.test(t)
-  t = t.replace(/^\s*cancel+ed\s*[-:–]?\s*/i, '')
+  const cancelled = /^\s*(cancel+ed|skip(ped)?)\b/i.test(t)
+  t = t.replace(/^\s*(cancel+ed|skip(ped)?)\s*[-:–]?\s*/i, '')
   const colon = t.lastIndexOf(':')
   if (colon > 0) t = t.slice(0, colon)
   else {
@@ -199,8 +206,9 @@ export function compareSchedules(
     const { place, candidates } = placeFor(event.title, places, aliases)
     if (!place) {
       const key = placeKey(event.title)
-      const u = unplaced.get(key) ?? { key, title: event.title, days: [], candidates: candidates.map(c => `${c.clientName}, ${c.locationName}`) }
+      const u = unplaced.get(key) ?? { key, title: event.title, days: [], events: [], candidates: candidates.map(c => `${c.clientName}, ${c.locationName}`) }
       if (!u.days.includes(event.day)) u.days.push(event.day)
+      u.events.push({ day: event.day, start: event.start })
       unplaced.set(key, u)
       continue
     }

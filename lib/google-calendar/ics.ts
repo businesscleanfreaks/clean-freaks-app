@@ -55,25 +55,41 @@ export function calendarEvents(icsText: string, fromDay: string, toDay: string):
     if (!ICAL.TimezoneService.has(tz.tzid)) ICAL.TimezoneService.register(tz)
   }
 
-  const masters = new Map<string, ICAL.Event>()
+  // Each repeating event gets only its OWN changed occurrences. Built the
+  // plain way, ical.js hands every series every changed occurrence in the
+  // whole calendar, matched by date and time alone: a change to Bad Ladder's
+  // 9:00 AM clean on Oct 2 replaced OG Slimes' 9:00 AM clean that day, and a
+  // change to Bel-Air Dry Cleaners at 6 PM on Nov 13 took Libertas and All
+  // Souls off that evening (Josh, Nov 18: false "missing" alerts whenever two
+  // cleans start at the same time). An empty list stops that; strict mode
+  // refuses any change from another event.
+  //
+  // One UID can also carry more than one series: Google splits a repeating
+  // event when it is changed "this and following" (Libertas: Aug 31 to Sep 3,
+  // then from Sep 4). Each keeps its occurrences.
+  const masters = new Map<string, ICAL.Event[]>()
   const exceptions: ICAL.Event[] = []
   for (const v of root.getAllSubcomponents('vevent')) {
-    const event = new ICAL.Event(v)
+    const event = new ICAL.Event(v, { strictExceptions: true, exceptions: [] })
     if (event.isRecurrenceException()) exceptions.push(event)
-    else masters.set(event.uid, event)
+    else masters.set(event.uid, [...(masters.get(event.uid) ?? []), event])
   }
   const orphans: ICAL.Event[] = []
   for (const ex of exceptions) {
-    const master = masters.get(ex.uid)
-    if (master) master.relateException(ex)
+    const own = masters.get(ex.uid)
+    if (own) for (const master of own) master.relateException(ex)
     else orphans.push(ex)
   }
 
-  // A day before and after, so time zones never push an edge occurrence out.
+  // Occurrences are looked for a month either side, and kept by the day they
+  // actually happen (push, below). A clean moved in Google Calendar keeps its
+  // original date as its id: looked for only around the days asked for, one
+  // moved from Nov 30 to Dec 2 was in neither November's check nor December's.
+  // The margin also covers time zones pushing an edge occurrence out.
   const lo = ICAL.Time.fromDateString(fromDay)
-  lo.adjust(-1, 0, 0, 0)
+  lo.adjust(-31, 0, 0, 0)
   const hi = ICAL.Time.fromDateString(toDay)
-  hi.adjust(2, 0, 0, 0)
+  hi.adjust(32, 0, 0, 0)
 
   const out: CalendarEvent[] = []
   const push = (item: ICAL.Event, start: ICAL.Time, end: ICAL.Time | null, key: string) => {
@@ -90,7 +106,7 @@ export function calendarEvents(icsText: string, fromDay: string, toDay: string):
     })
   }
 
-  for (const event of [...masters.values(), ...orphans]) {
+  for (const event of [...[...masters.values()].flat(), ...orphans]) {
     if (!event.isRecurring()) {
       if (event.startDate.compare(lo) >= 0 && event.startDate.compare(hi) <= 0) {
         push(event, event.startDate, event.endDate, event.startDate.toString())

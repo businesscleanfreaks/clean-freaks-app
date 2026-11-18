@@ -6,6 +6,7 @@ import { logger } from '@/lib/logger'
 import { requireAuth } from '@/lib/auth'
 import { handleApiError } from '@/lib/api-error-handler'
 import { parseDateOnlyForStorage } from '@/lib/date-only'
+import { roundCurrency } from '@/lib/pause-credit'
 
 /**
  * POST /api/invoices/from-candidate
@@ -96,10 +97,10 @@ export async function POST(request: Request) {
     //    with a simultaneous create takes the next number instead of failing.
 
     // 4. Calculate total from line items
-    const totalAmount = lineItems.reduce(
+    const totalAmount = roundCurrency(lineItems.reduce(
       (sum: number, item: { amount: number }) => sum + (item.amount || 0),
       0
-    )
+    ))
 
     // 5. Create invoice in a transaction
     const invoice = await createWithInvoiceNumber((invoiceNumber) => prisma.$transaction(async (tx) => {

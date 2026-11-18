@@ -257,7 +257,16 @@ export function accountOwed(
       monthlyRate ?? flatMonthPay(happened.map(i => ({ subcontractorRate: i.rate, status: "COMPLETED" }))),
       pauseReduction,
     )
-    return (hasRealClean ? month : 0) + addOns + fees
+    // A one-off clean at a flat-rate account (an extra, a post-renovation
+    // clean) is paid on top of the month, at its own rate, as the payment
+    // pays it (lib/payment-obligations.ts). It was counted in neither part, so
+    // the Cleaners page and the cleaner's profile were $260 under the
+    // Dashboard for October (Josh, Nov 18: InfoCheck Suite 205, Mayrene $120
+    // on Oct 4 and Maggie $140 on Oct 12).
+    const oneOffs = unpaid
+      .filter(i => !i.cancelled && !i.scheduleId)
+      .reduce((sum, i) => sum + (i.rate || 0), 0)
+    return (hasRealClean ? month : 0) + oneOffs + addOns + fees
   }
 
   return (
