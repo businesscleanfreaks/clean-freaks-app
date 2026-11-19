@@ -928,8 +928,22 @@ export async function GET(request: Request) {
           ? lineItems.filter(item => item.sourceType === 'FLAT_RATE' && item.billingGroupId)
           : []
 
-        const uniqueFlatRates = new Set(flatRateScheduleItems.map(item => item.price))
-        const shouldSplitFlatRateByLocation = flatRateScheduleItems.length > 1 && uniqueFlatRates.size > 1
+        // Locations at different flat prices are billed separately (Dordick:
+        // Beverly Hills and DTLA). A $0 location is covered by another's
+        // price, not a price of its own: counting it made Everybody Gym three
+        // invoices, two of them $0 (Josh, Nov 18). It joins the priced line,
+        // as on Josh's own invoice ("Sibling LA, Everybody Gym LA, Everybody
+        // Gym Long Beach"), and its visits stay on the one invoice.
+        const pricedFlatItems = flatRateScheduleItems.filter(item => item.price > 0)
+        const uniqueFlatRates = new Set(pricedFlatItems.map(item => item.price))
+        const shouldSplitFlatRateByLocation = pricedFlatItems.length > 1 && uniqueFlatRates.size > 1
+        const zeroFlatItems = flatRateScheduleItems.filter(item => item.price === 0)
+        if (!shouldSplitFlatRateByLocation && pricedFlatItems.length === 1 && zeroFlatItems.length > 0) {
+          const main = pricedFlatItems[0]
+          const names = [main.locationName, ...zeroFlatItems.map(item => item.locationName)].filter(Boolean)
+          if (main.locationName) main.description = main.description.replace(`— ${main.locationName} —`, `— ${names.join(', ')} —`)
+          for (const item of zeroFlatItems) lineItems.splice(lineItems.indexOf(item), 1)
+        }
 
         if (!existingInvoiceId && shouldSplitFlatRateByLocation) {
           flatRateScheduleItems.forEach((scheduleItem) => {
