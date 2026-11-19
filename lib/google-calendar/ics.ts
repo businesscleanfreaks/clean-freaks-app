@@ -23,6 +23,8 @@ export interface CalendarEvent {
   end: string | null
   /** Marked cancelled in Google Calendar (status or a "CANCELLED" title). */
   cancelled: boolean
+  /** An occurrence of a repeating Google event; false for a one-time event. */
+  recurring?: boolean
 }
 
 const LA = 'America/Los_Angeles'
@@ -92,7 +94,7 @@ export function calendarEvents(icsText: string, fromDay: string, toDay: string):
   hi.adjust(32, 0, 0, 0)
 
   const out: CalendarEvent[] = []
-  const push = (item: ICAL.Event, start: ICAL.Time, end: ICAL.Time | null, key: string) => {
+  const push = (item: ICAL.Event, start: ICAL.Time, end: ICAL.Time | null, key: string, recurring: boolean) => {
     const s = laParts(start)
     if (s.day < fromDay || s.day > toDay) return
     const e = end ? laParts(end) : null
@@ -103,13 +105,14 @@ export function calendarEvents(icsText: string, fromDay: string, toDay: string):
       start: s.time,
       end: e?.time ?? null,
       cancelled: isCancelled(item),
+      recurring,
     })
   }
 
   for (const event of [...[...masters.values()].flat(), ...orphans]) {
     if (!event.isRecurring()) {
       if (event.startDate.compare(lo) >= 0 && event.startDate.compare(hi) <= 0) {
-        push(event, event.startDate, event.endDate, event.startDate.toString())
+        push(event, event.startDate, event.endDate, event.startDate.toString(), false)
       }
       continue
     }
@@ -119,7 +122,7 @@ export function calendarEvents(icsText: string, fromDay: string, toDay: string):
       if (!next || next.compare(hi) > 0) break
       if (next.compare(lo) < 0) continue
       const occ = event.getOccurrenceDetails(next)
-      push(occ.item, occ.startDate, occ.endDate, occ.recurrenceId.toString())
+      push(occ.item, occ.startDate, occ.endDate, occ.recurrenceId.toString(), true)
     }
   }
 

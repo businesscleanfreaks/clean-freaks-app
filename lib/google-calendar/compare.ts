@@ -239,8 +239,16 @@ export function compareSchedules(
   for (const locationId of comparedPlaces) {
     const place = byLocation.get(locationId)!
     const gHere = google.filter(g => g.place.locationId === locationId)
+    // A place Google Calendar only has one-time events for this month (an
+    // extra clean, a deep clean) is compared on those events alone: its
+    // regular visits aren't on the calendar under that name, so they aren't
+    // reported as missing. InfoCheck Suite 205's two extra cleans, matched to
+    // InfoCheck, would otherwise have listed its 20 daily visits as "only in
+    // the app" (the 710 building is one Google event, Josh, Nov 19).
+    const oneTimeOnly = gHere.every(g => g.event.recurring === false)
+    const nearEvent = (v: AppVisit) => gHere.some(g => Math.abs(dayNumber(v.day) - dayNumber(g.event.day)) <= MOVE_WINDOW)
     const live = gHere.filter(g => !g.cancelled).map(g => g.event)
-    const vHere = appVisits.filter(v => v.locationId === locationId)
+    const vHere = appVisits.filter(v => v.locationId === locationId && (!oneTimeOnly || nearEvent(v)))
     const scheduled = vHere.filter(v => !v.cancelled)
 
     // Cancelled in Google, still on in the app, and the other way round.
@@ -286,7 +294,7 @@ export function compareSchedules(
         findings.push(finding('google_only', place, null, e))
       }
     }
-    for (const v of leftV) if (!usedV.has(v.id)) findings.push(finding('app_only', place, v, null))
+    if (!oneTimeOnly) for (const v of leftV) if (!usedV.has(v.id)) findings.push(finding('app_only', place, v, null))
   }
 
   const order = (f: Finding) => f.appDay ?? f.googleDay ?? ''

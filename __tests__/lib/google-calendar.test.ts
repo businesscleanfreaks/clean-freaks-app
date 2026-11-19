@@ -136,6 +136,36 @@ describe('titles: skipped cleans and Long Beach (Josh, Nov 18)', () => {
   })
 })
 
+describe('a place Google Calendar only has one-time events for (Josh, Nov 19)', () => {
+  // InfoCheck Suite 205's two extra cleans, matched to InfoCheck. InfoCheck's
+  // daily cleans are under the 710 building's one Google event, not its own.
+  const info: AppPlace = { locationId: 'info', clientId: 'i', clientName: '710: InfoCheck Solutions', locationName: '710 S. Victory Blvd (InfoCheck Solutions)' }
+  const aliases = { 'infocheck suite 205 post renovation clean': 'info', 'infocheck suite 205 regular clean': 'info' }
+  const visit = (id: string, day: string, start: string): AppVisit => ({ id, locationId: 'info', day, start, cancelled: false })
+  const daily = ['2026-10-01', '2026-10-02', '2026-10-05', '2026-10-06', '2026-10-12', '2026-10-13'].map((d, i) => visit(`r${i}`, d, '18:30'))
+  const extras = [visit('x1', '2026-10-04', '09:00'), visit('x2', '2026-10-12', '10:00')]
+  const ev = (day: string, start: string, title: string, recurring: boolean) => ({ id: `${title}|${day}`, title, day, start, end: null, cancelled: false, recurring })
+
+  it("is compared on those events alone: its daily visits aren't missing from Google", () => {
+    const r = compareSchedules([
+      ev('2026-10-04', '09:00', 'InfoCheck Suite 205 Post-Renovation Clean: Mayrene', false),
+      ev('2026-10-12', '10:00', 'InfoCheck Suite 205 Regular Clean: Maggie', false),
+    ], [...daily, ...extras], [info], aliases)
+    expect(r.findings).toEqual([])
+    expect(r.unplaced).toEqual([])
+  })
+
+  it('a one-time event with no visit near it is still reported', () => {
+    const r = compareSchedules([ev('2026-10-20', '09:00', 'InfoCheck Suite 205 Post-Renovation Clean: Mayrene', false)], [...daily, ...extras], [info], aliases)
+    expect(r.findings.map(f => [f.kind, f.googleDay])).toEqual([['google_only', '2026-10-20']])
+  })
+
+  it('a place with a repeating event is compared in full', () => {
+    const r = compareSchedules([ev('2026-10-01', '18:30', 'InfoCheck Suite 205 Regular Clean: Maggie', true)], daily.slice(0, 2), [info], aliases)
+    expect(r.findings.map(f => [f.kind, f.appDay])).toEqual([['app_only', '2026-10-02']])
+  })
+})
+
 describe('events the check cannot place', () => {
   it('lists every one, with its day and time, not just the titles', () => {
     const places: AppPlace[] = [{ locationId: 'l1', clientId: 'c1', clientName: 'Smash Dink', locationName: 'Smash Dink' }]
