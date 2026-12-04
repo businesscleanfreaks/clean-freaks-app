@@ -97,7 +97,7 @@ async function seed() {
     })
   }
   await prisma.invoice.create({
-    data: { clientId: harbor.id, invoiceNumber: 'CF-1001', totalAmount: 1000, status: 'SENT', dateSent: noon('2026-11-01'), dateDue: noon('2026-11-05') },
+    data: { clientId: harbor.id, invoiceNumber: 'CF-1001', totalAmount: 1000, status: 'SENT', dateCreated: noon('2026-11-01'), dateSent: noon('2026-11-01'), dateDue: noon('2026-11-05') },
   })
   const owner = await prisma.user.create({ data: { email: 'owner@example.com', name: 'Owner', passwordHash: SECRETS.passwordHash } })
   jar.session = createSessionToken(owner.id)
