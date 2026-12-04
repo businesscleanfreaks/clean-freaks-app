@@ -1,7 +1,7 @@
 name: CI
 
-# Safety gate: run the full test suite (unit + real-DB integration) on every
-# push to any branch and every PR. A red run flags a broken change before it
+# Safety gate: type check, lint and the full test suite (unit + real-DB
+# integration) on every push to any branch and every PR. A red run flags a broken change before it
 # ships. It ran on main only, so the practice branch and the weekly work were
 # never checked by it (Josh, Oct 27).
 on:
@@ -43,6 +43,14 @@ jobs:
 
       - name: Generate Prisma client
         run: npx prisma generate
+
+      # Before the tests, so a type or lint error fails in seconds. Until now
+      # these ran only in the Vercel build, after the push had already gone out.
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
 
       - name: Unit tests
         run: npm test
