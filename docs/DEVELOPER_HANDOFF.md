@@ -206,10 +206,13 @@ Some old components are still in the repository. These are the currently relevan
 | --- | --- | --- | --- |
 | `/` | `app/page.tsx` | `components/dashboard/dashboard-client.tsx` | Dashboard fetches client overview/stats client-side. |
 | `/calendar` | `app/calendar/page.tsx` | `components/calendar/calendar-client.tsx` -> `CalendarView` | Uses SWR and localStorage fallback cache. |
-| `/clients` | `app/clients/page.tsx` | `components/clients/clients-client.tsx` / page wrapper | Client list and add-client entry. |
-| `/clients/[id]` | `app/clients/[id]/page.tsx` | `components/clients/client-detail-client.tsx` | Client profile/cockpit/detail experience. |
-| `/invoices` | `app/invoices/page.tsx` | `components/invoices/workspace/invoicing-workspace.tsx` | Current redesigned invoice workspace. |
-| `/invoices/classic` | `app/invoices/classic/page.tsx` | Redirect | Legacy route now redirects to `/invoices`. |
+| `/clients` | `app/clients/page.tsx` | `components/clients/clients-client.tsx` -> `clients-page-wrapper.tsx` | Client list; wrapper owns the list UI, map and add-client modal. |
+| `/clients/[id]` | `app/clients/[id]/page.tsx` | `components/clients/client-detail-client.tsx` -> `profile/profile-view.tsx` | Client profile; thin fetch wrapper renders the profile shell. |
+| `/clients/new` | `app/clients/new/page.tsx` | `components/clients/client-form.tsx` | Standalone add-client form (the list page uses `add-client-modal.tsx` instead). |
+| `/invoices` | `app/invoices/page.tsx` | `components/invoices/invoices-overview.tsx` | Invoice list and overview; the `/invoices` landing page. |
+| `/invoices/[id]` | `app/invoices/[id]/page.tsx` | `components/invoices/invoice-workspace-view.tsx` | Single invoice detail view. |
+| `/invoices/workspace` | `app/invoices/workspace/page.tsx` | `components/invoices/workspace/invoicing-workspace.tsx` | Month-by-month invoicing workspace (candidate review, compose, send). |
+| `/invoices/classic` | `app/invoices/classic/page.tsx` | Redirect | Legacy route now redirects to `/invoices`. The old `invoices-client.tsx` / `invoices-page-client.tsx` components were removed 2026-08-19. |
 | `/schedule` | `app/schedule/page.tsx` | Redirect | Legacy route now redirects to `/calendar`. |
 | `/payables` | `app/payables/page.tsx` | `components/payables/payables-workspace.tsx` | **Single consolidated home for cleaners + vendors** (payment tracking, profiles, history). Replaced the old `/subcontractors` and `/vendors` pages, which were removed 2026-06-19. |
 | `/settings` | `app/settings/page.tsx` | Settings components | Email and app settings. |
@@ -426,21 +429,58 @@ This file is large. When editing it:
 
 ## 11. Client Management
 
-Primary files:
+Routes:
 
 ```text
 app/clients/page.tsx
 app/clients/[id]/page.tsx
+app/clients/new/page.tsx
+```
+
+List page (`/clients`): `clients-client.tsx` fetches and shows a skeleton, then hands off to `clients-page-wrapper.tsx`, which owns the list UI.
+
+```text
 components/clients/clients-client.tsx
 components/clients/clients-page-wrapper.tsx
+components/clients/clients-map.tsx
 components/clients/add-client-modal.tsx
-components/clients/client-detail-client.tsx
-components/clients/client-detail-view.tsx
-components/clients/use-client-detail.ts
-components/clients/client-detail-locations.tsx
-components/clients/schedule-form.tsx
-components/clients/recurring-addon-form.tsx
+components/clients/client-form.tsx
 ```
+
+Profile page (`/clients/[id]`): `client-detail-client.tsx` fetches, then `profile/profile-view.tsx` is the shell that composes the cards below. `use-client-detail.ts` holds the profile state and mutations.
+
+```text
+components/clients/client-detail-client.tsx
+components/clients/profile/profile-view.tsx
+components/clients/use-client-detail.ts
+components/clients/client-detail-modals.tsx
+components/clients/profile/profile-locations.tsx
+components/clients/profile/profile-people.tsx
+components/clients/profile/profile-billing.tsx
+components/clients/profile/profile-history.tsx
+components/clients/profile/profile-payments.tsx
+components/clients/profile/photo-picker.tsx
+components/clients/profile/client-stop-modal.tsx
+components/clients/profile/ui.tsx
+components/clients/cockpit/trial-status-panel.tsx
+components/clients/cockpit/pause-service-modal.tsx
+components/clients/cockpit/proration-card.tsx
+```
+
+Shared forms, types and helpers:
+
+```text
+components/clients/schedule-form.tsx
+components/clients/cockpit/schedule-diff-preview.tsx
+components/clients/recurring-addon-form.tsx
+components/clients/add-on-card.tsx
+components/clients/pause-terms-fields.tsx
+components/clients/client-invoice-modal.tsx
+components/clients/client-detail-types.ts
+components/clients/client-detail-helpers.ts
+```
+
+`pause-terms-fields.tsx` is also used by the calendar quick-job popover, so changes there affect both areas.
 
 ### Client Data Flow
 
@@ -485,22 +525,13 @@ Current main page:
 
 ```text
 app/invoices/page.tsx
+components/invoices/invoices-overview.tsx
+app/invoices/workspace/page.tsx
 components/invoices/workspace/invoicing-workspace.tsx
 components/invoices/workspace/use-workspace.ts
-components/invoices/workspace/composer-rail.tsx
-components/invoices/use-quick-invoice.ts
+components/invoices/workspace/compose-window.tsx
 components/invoices/invoice-pdf.tsx
 ```
-
-Legacy invoice components may still exist in the repository for reference, but `/invoices/classic` redirects to the current workspace:
-
-```text
-app/invoices/classic/page.tsx
-components/invoices/invoices-page-client.tsx
-components/invoices/invoices-client.tsx
-```
-
-Do not restyle or extend the classic components during the UI phase.
 
 ### Candidate Generation
 
@@ -716,9 +747,6 @@ The business source of truth is the spreadsheet maintained by the team. The app 
 Important scripts:
 
 ```text
-scripts/fix-data-accuracy.ts
-scripts/fix-claude-checklist.ts
-scripts/fix-modern-animal-trial-end.ts
 scripts/backfill-vendors.ts
 scripts/backfill-schedule-pay-type.ts
 ```
@@ -1052,7 +1080,6 @@ Start in:
 app/api/invoices/candidates/route.ts
 lib/invoice-calculations.ts
 components/invoices/workspace/use-workspace.ts
-components/invoices/use-quick-invoice.ts
 ```
 
 Do not put billing decisions only in the React layer. API candidates must carry enough data for consistent UI, PDF, and email behavior.
