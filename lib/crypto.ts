@@ -14,12 +14,14 @@ import crypto from 'crypto'
 const ALGO = 'aes-256-gcm'
 const SALT = 'cleanfreaks.email.v1'
 
+let cachedKey: { source: string; key: Buffer } | null = null
+
 function getKey(): Buffer {
   // Derivation order is unchanged on purpose: existing secrets in production were
   // encrypted from SESSION_SECRET, so we must keep deriving from it or they stop
   // decrypting. (Fully decoupling to a dedicated ENCRYPTION_KEY would require
   // re-encrypting stored secrets — a separate migration.)
-  const source =
+  let source =
     process.env.SESSION_SECRET ||
     process.env.ENCRYPTION_KEY ||
     process.env.DATABASE_URL
@@ -31,9 +33,11 @@ function getKey(): Buffer {
       )
     }
     // Dev/test only: a deterministic key so local work runs without secrets.
-    return crypto.scryptSync('cleanfreaks-dev-only-key-not-for-production', SALT, 32)
+    source = 'cleanfreaks-dev-only-key-not-for-production'
   }
-  return crypto.scryptSync(source, SALT, 32)
+  // scrypt is slow on purpose; derive once per secret, not on every email setting read.
+  if (cachedKey?.source !== source) cachedKey = { source, key: crypto.scryptSync(source, SALT, 32) }
+  return cachedKey.key
 }
 
 /** Encrypt a plaintext secret. Returns "" for empty input. */
