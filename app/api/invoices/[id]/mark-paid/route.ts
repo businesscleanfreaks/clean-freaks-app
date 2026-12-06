@@ -30,11 +30,12 @@ export async function POST(
     
     const { paymentMethod, paymentNotes, recordingSettled } = validationResult.data
 
-    const result = await markInvoicePaid(prisma, resolvedParams.id, {
+    // In a transaction so the invoice stays locked until the payment is saved.
+    const result = await prisma.$transaction(tx => markInvoicePaid(tx, resolvedParams.id, {
       method: paymentMethod || 'MANUAL',
       notes: paymentNotes || 'Marked as paid manually',
       recordingSettled,
-    })
+    }))
 
     if (result.status === 'NOT_FOUND') {
       return NextResponse.json(

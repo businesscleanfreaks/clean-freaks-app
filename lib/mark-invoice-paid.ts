@@ -15,7 +15,7 @@
 import { prisma } from '@/lib/db'
 import type { Prisma } from '@prisma/client'
 import { invoicePaidRefusal } from '@/lib/invoice-status'
-import { recordMarkPaidPayment } from '@/lib/client-payments-db'
+import { lockInvoices, recordMarkPaidPayment } from '@/lib/client-payments-db'
 
 type DbClient = typeof prisma | Prisma.TransactionClient
 
@@ -39,6 +39,8 @@ export async function markInvoicePaid(
   invoiceId: string,
   opts: MarkInvoicePaidOptions = {},
 ): Promise<MarkInvoicePaidResult> {
+  // Only holds inside a transaction: every caller passes one.
+  await lockInvoices(db, [invoiceId])
   const invoice = await db.invoice.findUnique({
     where: { id: invoiceId },
     select: { id: true, status: true, clientId: true, totalAmount: true },

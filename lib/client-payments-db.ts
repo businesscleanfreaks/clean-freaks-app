@@ -5,7 +5,7 @@
  * paid every invoice it finishes. Removing one puts the invoices it had
  * finished back to sent. Both run in one transaction.
  */
-import type { Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 import { prisma } from './db'
 import { isOpenInvoiceStatus } from './invoice-status'
 import {
@@ -21,6 +21,17 @@ export class PaymentError extends Error {
     super(message)
     this.name = 'PaymentError'
   }
+}
+
+/**
+ * Hold the invoices' rows until the transaction ends, so a second payment on
+ * the same invoice waits and then sees what the first one saved. Without it,
+ * two $1,000 payments on a $1,000 invoice were both saved (audit, Dec 5).
+ * Sorted, so two payments on the same invoices can't deadlock.
+ */
+export async function lockInvoices(db: Tx | typeof prisma, invoiceIds: readonly string[]): Promise<void> {
+  if (invoiceIds.length === 0) return
+  await db.$queryRaw`SELECT id FROM "invoices" WHERE id IN (${Prisma.join([...invoiceIds])}) ORDER BY id FOR UPDATE`
 }
 
 /** Money and fees applied to each invoice so far. */
@@ -64,6 +75,7 @@ export async function recordClientPayment(input: RecordPaymentInput): Promise<Re
   if (ids.length === 0) throw new PaymentError('Pick the invoice this payment is for.')
 
   return prisma.$transaction(async (tx) => {
+    await lockInvoices(tx, ids)
     const invoices = await tx.invoice.findMany({
       where: { id: { in: ids } },
       select: { id: true, clientId: true, invoiceNumber: true, totalAmount: true, status: true, dateDue: true, dateSent: true },
@@ -130,6 +142,7 @@ export async function removeClientPayment(paymentId: string): Promise<{ reopened
     const payment = await tx.clientPayment.findUnique({ where: { id: paymentId }, include: { applications: true } })
     if (!payment) throw new PaymentError('Payment not found', 404)
     const invoiceIds = payment.applications.map(a => a.invoiceId)
+    await lockInvoices(tx, invoiceIds)
     await tx.clientPayment.delete({ where: { id: paymentId } })
     return { reopenedInvoiceIds: await reopenUnderpaid(tx, invoiceIds) }
   }, TX)
