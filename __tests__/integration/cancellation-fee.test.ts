@@ -4,13 +4,13 @@ import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
 vi.mock('@/lib/auth', () => ({
   requireAuth: async () => ({ id: 'test-user', email: 'test@example.com', name: 'Test' }),
 }))
-// from-candidate calls revalidatePath, which only works inside a Next request.
+// Invoice creation calls revalidatePath, which only works inside a Next request.
 vi.mock('next/cache', () => ({ revalidatePath: () => {}, revalidateTag: () => {} }))
 
 import { prisma } from '@/lib/db'
 import { resetDb } from './db-helpers'
 import { GET as candidatesGET } from '@/app/api/invoices/candidates/route'
-import { POST as fromCandidatePOST } from '@/app/api/invoices/from-candidate/route'
+import { POST as createInvoicePOST } from '@/app/api/invoices/route'
 import { evaluateInvoiceForSend } from '@/lib/invoice-guard'
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -90,17 +90,15 @@ describe('cancellation fee — rides the regular invoice', () => {
     await prisma.job.update({ where: { id: jobs[0].id }, data: { status: 'CANCELLED', cancellationFee: 90 } })
 
     const candidate = await getCandidate(client.id, y, m)
-    const { start, end } = periodFor(y, m)
 
     // Create the DRAFT invoice from the candidate (mirrors the workspace mapping).
-    const createRes = await fromCandidatePOST(new Request('http://test/api/invoices/from-candidate', {
+    const createRes = await createInvoicePOST(new Request('http://test/api/invoices', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         clientId: client.id,
-        start,
-        end,
-        sourceJobIds: candidate.jobIds,
+        jobIds: candidate.jobIds,
+        candidateId: candidate.candidateId,
         lineItems: candidate.lineItems.map((li: CandidateLineItem) => ({
           description: li.description,
           amount: li.price * li.quantity,

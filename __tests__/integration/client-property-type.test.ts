@@ -10,7 +10,6 @@ import { resetDb } from './db-helpers'
 import { POST as createClient } from '@/app/api/clients/route'
 import { PUT as updateClient } from '@/app/api/clients/[id]/route'
 import { GET as getClientsData } from '@/app/api/clients/data/route'
-import { GET as getTableData } from '@/app/api/clients/table-data/route'
 import { POST as createSchedule } from '@/app/api/schedules/route'
 
 beforeEach(async () => {
@@ -83,12 +82,5 @@ describe('client property type', () => {
 
     const updatedSchedule = await prisma.schedule.findUniqueOrThrow({ where: { id: schedule.id } })
     expect(updatedSchedule.paymentCadenceOverride).toBe('COMMERCIAL_CLIENT_PAID_OR_7TH')
-
-    const tableResponse = await getTableData()
-    expect(tableResponse.status).toBe(200)
-    const tableData = await tableResponse.json()
-    const tableRow = tableData.rows.find((row: { id: string }) => row.id === created.id)
-    expect(tableRow?.propertyType).toBe('COMMERCIAL')
-    expect(tableRow?.paymentRulePreset).toBe('COMMERCIAL_STANDARD')
   })
 })
