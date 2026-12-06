@@ -776,7 +776,6 @@ Use this as a navigation guide. It is not a complete reference for every request
 POST /api/auth/login
 POST /api/auth/logout
 GET  /api/auth/session
-PUT  /api/auth/update-account
 ```
 
 Auth is custom cookie auth in `lib/auth.ts`, not NextAuth.
