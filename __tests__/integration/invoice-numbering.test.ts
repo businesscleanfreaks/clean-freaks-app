@@ -7,6 +7,7 @@ vi.mock('@/lib/auth', () => ({
 import { prisma } from '@/lib/db'
 import { resetDb } from './db-helpers'
 import { allocateInvoiceNumber, createWithInvoiceNumber } from '@/lib/allocate-invoice-number'
+import { businessNow } from '@/lib/business-time'
 
 beforeEach(async () => {
   await resetDb()
@@ -15,7 +16,7 @@ afterAll(async () => {
   await prisma.$disconnect()
 })
 
-const year = new Date().getFullYear()
+const year = businessNow().getFullYear()
 
 async function seedClient(name = 'Numbering Co') {
   return prisma.client.create({
@@ -72,6 +73,17 @@ describe('invoice numbering against a real database', () => {
       `INV-${year}-001`, `INV-${year}-002`, `INV-${year}-003`,
       `INV-${year}-004`, `INV-${year}-005`,
     ])
+  })
+
+  it('the year turns at midnight in Los Angeles, not at 4 PM on Dec 31', async () => {
+    // The server runs on UTC, where 6 PM on Dec 31 in Los Angeles is already Jan 1.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2027-01-01T02:00:00.000Z'))
+    try {
+      expect(await allocateInvoiceNumber()).toBe('INV-2026-001')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('rethrows a failure that is not a number clash', async () => {

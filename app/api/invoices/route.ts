@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
-import { allocateInvoiceNumber } from '@/lib/allocate-invoice-number'
+import { createWithInvoiceNumber } from '@/lib/allocate-invoice-number'
 import { revalidateInvoicePages } from '@/lib/revalidate'
 import { createInvoiceSchema } from '@/lib/validations'
 import { logger } from '@/lib/logger'
@@ -300,10 +300,6 @@ export async function POST(request: Request) {
       }
     }
 
-    // INV-YYYY-NNN, sequential for the year. The old INV-YYYYMMDD-NNNN
-    // restarted at 0001 every day, so the number said nothing about order.
-    const invoiceNumber = await allocateInvoiceNumber()
-
     // Resolve the due date: an explicit one wins, then the client's own agreed
     // terms, and only then the configured default for their property type.
     let resolvedDateDue: Date | null = dateDue ? new Date(dateDue + 'T12:00:00') : null
@@ -394,8 +390,10 @@ export async function POST(request: Request) {
       lineItems.map((item) => item.description),
     )
 
-    // Use transaction to ensure invoice creation and job updates happen atomically
-    const invoice = await prisma.$transaction(async (tx) => {
+    // Use transaction to ensure invoice creation and job updates happen atomically.
+    // INV-YYYY-NNN, sequential for the year; if another invoice took the number
+    // first, the whole create runs again with the next one (audit, Dec 5).
+    const invoice = await createWithInvoiceNumber(invoiceNumber => prisma.$transaction(async (tx) => {
       // Double-billing prevention: do not create another real invoice for jobs
       // already represented by an active draft/sent/paid invoice. Preview
       // invoices are disposable and should not block opening the review modal,
@@ -486,7 +484,7 @@ export async function POST(request: Request) {
       }
 
       return newInvoice
-    })
+    }))
 
     // Revalidate all invoice-related pages
     revalidateInvoicePages(invoice.client.id)

@@ -10,6 +10,7 @@
  * tested there. This is only the database half.
  */
 
+import { businessNow } from "./business-time"
 import { prisma } from "./db"
 import {
   INVOICE_NUMBER_RETRIES,
@@ -28,8 +29,8 @@ async function numbersInUse(year: number): Promise<string[]> {
   return rows.map(r => r.invoiceNumber)
 }
 
-/** The next free number for this year. */
-export async function allocateInvoiceNumber(now: Date = new Date()): Promise<string> {
+/** The next free number for this year, in Los Angeles: on a UTC server the year turned at 4 PM on Dec 31. */
+export async function allocateInvoiceNumber(now: Date = businessNow()): Promise<string> {
   return nextInvoiceNumber(now.getFullYear(), await numbersInUse(now.getFullYear()))
 }
 
@@ -42,7 +43,7 @@ export async function allocateInvoiceNumber(now: Date = new Date()): Promise<str
  */
 export async function createWithInvoiceNumber<T>(
   create: (invoiceNumber: string) => Promise<T>,
-  now: Date = new Date(),
+  now: Date = businessNow(),
 ): Promise<T> {
   let lastError: unknown
   for (let attempt = 0; attempt < INVOICE_NUMBER_RETRIES; attempt++) {
