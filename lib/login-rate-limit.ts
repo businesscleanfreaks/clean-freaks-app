@@ -1,35 +1,16 @@
+/**
+ * Failed sign-in limits: 5 tries per IP and email, 25 per IP, then a
+ * 15-minute lockout.
+ *
+ * The counts are kept in the database. They were kept in server memory, and
+ * on Vercel each server instance (and each cold start) began with a fresh
+ * count, so the limit could be got around by simply retrying (audit, Dec 5).
+ */
+import { prisma } from './db'
+
 const MAX_ACCOUNT_ATTEMPTS = 5
 const MAX_IP_ATTEMPTS = 25
 const LOCKOUT_DURATION_MS = 15 * 60 * 1000
-const MAX_TRACKED_KEYS = 1000
-
-type AttemptBucket = { count: number; lastAttempt: number }
-
-const loginAttempts = new Map<string, AttemptBucket>()
-
-function now() {
-  return Date.now()
-}
-
-function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase()
-}
-
-function pruneExpired(currentTime = now()) {
-  for (const [key, attempts] of loginAttempts.entries()) {
-    if (currentTime - attempts.lastAttempt > LOCKOUT_DURATION_MS) {
-      loginAttempts.delete(key)
-    }
-  }
-}
-
-function enforceMapCap() {
-  if (loginAttempts.size <= MAX_TRACKED_KEYS) return
-  const sorted = Array.from(loginAttempts.entries()).sort((a, b) => a[1].lastAttempt - b[1].lastAttempt)
-  for (const [key] of sorted.slice(0, loginAttempts.size - MAX_TRACKED_KEYS)) {
-    loginAttempts.delete(key)
-  }
-}
 
 export function getLoginClientIp(request: Request): string {
   const forwarded = request.headers.get('x-forwarded-for')
@@ -39,63 +20,43 @@ export function getLoginClientIp(request: Request): string {
 
 function keysFor(request: Request, email: string) {
   const ip = getLoginClientIp(request)
-  const normalizedEmail = normalizeEmail(email)
   return {
     ipKey: `ip:${ip}`,
-    accountKey: `ip-email:${ip}:${normalizedEmail}`,
+    accountKey: `ip-email:${ip}:${email.trim().toLowerCase()}`,
   }
 }
 
-function checkKey(key: string, maxAttempts: number, currentTime = now()) {
-  pruneExpired(currentTime)
-  const attempts = loginAttempts.get(key)
-  if (!attempts) return { limited: false as const }
-
-  const timeSinceLastAttempt = currentTime - attempts.lastAttempt
-  if (timeSinceLastAttempt > LOCKOUT_DURATION_MS) {
-    loginAttempts.delete(key)
-    return { limited: false as const }
-  }
-
-  if (attempts.count >= maxAttempts) {
-    const remainingTime = Math.max(1, Math.ceil((LOCKOUT_DURATION_MS - timeSinceLastAttempt) / 1000 / 60))
-    return { limited: true as const, remainingTime }
-  }
-
-  return { limited: false as const }
-}
-
-function recordKey(key: string) {
-  pruneExpired()
-  const attempts = loginAttempts.get(key)
-  if (attempts) {
-    attempts.count += 1
-    attempts.lastAttempt = now()
-  } else {
-    loginAttempts.set(key, { count: 1, lastAttempt: now() })
-  }
-  enforceMapCap()
-}
-
-export function checkLoginRateLimit(request: Request, email: string): { limited: boolean; remainingTime?: number } {
+export async function checkLoginRateLimit(request: Request, email: string): Promise<{ limited: boolean; remainingTime?: number }> {
   const { ipKey, accountKey } = keysFor(request, email)
-  const ipLimit = checkKey(ipKey, MAX_IP_ATTEMPTS)
-  if (ipLimit.limited) return ipLimit
-  return checkKey(accountKey, MAX_ACCOUNT_ATTEMPTS)
+  const now = Date.now()
+  const rows = await prisma.loginAttempt.findMany({
+    where: { key: { in: [ipKey, accountKey] }, lastAttempt: { gt: new Date(now - LOCKOUT_DURATION_MS) } },
+  })
+  for (const [key, max] of [[ipKey, MAX_IP_ATTEMPTS], [accountKey, MAX_ACCOUNT_ATTEMPTS]] as const) {
+    const row = rows.find(r => r.key === key)
+    if (row && row.count >= max) {
+      const remainingTime = Math.max(1, Math.ceil((LOCKOUT_DURATION_MS - (now - row.lastAttempt.getTime())) / 1000 / 60))
+      return { limited: true, remainingTime }
+    }
+  }
+  return { limited: false }
 }
 
-export function recordFailedLoginAttempt(request: Request, email: string): void {
+export async function recordFailedLoginAttempt(request: Request, email: string): Promise<void> {
   const { ipKey, accountKey } = keysFor(request, email)
-  recordKey(ipKey)
-  recordKey(accountKey)
+  const at = new Date()
+  await prisma.$transaction([
+    // Expired counts start over (and old rows don't pile up).
+    prisma.loginAttempt.deleteMany({ where: { lastAttempt: { lte: new Date(at.getTime() - LOCKOUT_DURATION_MS) } } }),
+    ...[ipKey, accountKey].map(key => prisma.loginAttempt.upsert({
+      where: { key },
+      create: { key, count: 1, lastAttempt: at },
+      update: { count: { increment: 1 }, lastAttempt: at },
+    })),
+  ])
 }
 
-export function clearLoginAttempts(request: Request, email: string): void {
+export async function clearLoginAttempts(request: Request, email: string): Promise<void> {
   const { ipKey, accountKey } = keysFor(request, email)
-  loginAttempts.delete(accountKey)
-  loginAttempts.delete(ipKey)
-}
-
-export function resetLoginRateLimitForTests(): void {
-  loginAttempts.clear()
+  await prisma.loginAttempt.deleteMany({ where: { key: { in: [ipKey, accountKey] } } })
 }

@@ -1343,3 +1343,13 @@ model ClientPaymentApplication {
   @@index([invoiceId])
   @@map("client_payment_applications")
 }
+
+/// Failed sign-in counts, per IP and per IP + email (lib/login-rate-limit.ts).
+/// In the database so every server instance shares them (audit, Dec 5).
+model LoginAttempt {
+  key         String   @id
+  count       Int
+  lastAttempt DateTime
+
+  @@map("login_attempts")
+}

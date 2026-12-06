@@ -25,7 +25,7 @@ export async function POST(request: Request) {
     }
     
     const { email, password } = validationResult.data
-    const rateLimit = checkLoginRateLimit(request, email)
+    const rateLimit = await checkLoginRateLimit(request, email)
     if (rateLimit.limited) {
       logger.warn(`[Login] Rate limited: ${getLoginClientIp(request)}`)
       return createErrorResponse(
@@ -53,19 +53,19 @@ export async function POST(request: Request) {
     })
 
     if (!user) {
-      recordFailedLoginAttempt(request, email)
+      await recordFailedLoginAttempt(request, email)
       return createErrorResponse('Invalid email or password', 401, 'AUTH_ERROR')
     }
 
     // Verify password
     const isValid = await verifyPassword(password, user.passwordHash)
     if (!isValid) {
-      recordFailedLoginAttempt(request, email)
+      await recordFailedLoginAttempt(request, email)
       return createErrorResponse('Invalid email or password', 401, 'AUTH_ERROR')
     }
 
     // Login successful - clear any previous failed attempts
-    clearLoginAttempts(request, email)
+    await clearLoginAttempts(request, email)
 
     // Create session token
     const sessionToken = createSessionToken(user.id)
