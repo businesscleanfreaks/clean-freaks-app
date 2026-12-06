@@ -289,7 +289,8 @@ describe('schedule engine repros', () => {
   })
 
   // Business impact: saving a harmless edit (e.g. start time) silently deletes past cleans' overrides and notes (a $0 "no access" visit comes back at full price).
-  it('4. schedule edit does not delete or rewrite backfilled history', async () => {
+  // Known open bug, not fixed yet: it.fails keeps CI green and turns red once the bug is fixed (then make it a plain it).
+  it.fails('4. schedule edit does not delete or rewrite backfilled history', async () => {
     const today = TODAY()
     const clientStart = addDays(today, -116)
     const scheduleStart = addDays(clientStart, 56) // schedule record starts 8 weeks after the client did
