@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { withFlatMonthInvoices } from '@/lib/flat-month-invoices'
 import { prisma } from "@/lib/db"
 import { requireAuth } from "@/lib/auth"
 import { businessNow } from "@/lib/business-time"
@@ -62,7 +63,7 @@ export async function GET(
           schedule: true,
           invoiceLineItems: {
             include: {
-              invoice: { select: { status: true } },
+              invoice: { select: { id: true, status: true } },
             },
           },
         },
@@ -137,7 +138,10 @@ export async function GET(
       )
     }
 
-    const [unpaidJobs, payments, accounts, rawPeriodJobs] = await Promise.all(queries)
+    const [loadedUnpaidJobs, payments, accounts, rawPeriodJobs] = await Promise.all(queries)
+    // A flat-rate visit's month is billed by an invoice line linked to no
+    // visit: add those invoices, for the after-the-client-pays cadence (lib/flat-month-invoices.ts).
+    const unpaidJobs: any[] = await withFlatMonthInvoices(loadedUnpaidJobs as any[])
 
     // Filter out jobs with missing location/client data (data integrity safety)
     const validJobs = unpaidJobs.filter((job: any) => job.location && job.location.client)

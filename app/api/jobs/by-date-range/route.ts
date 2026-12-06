@@ -90,7 +90,8 @@ export async function GET(request: Request) {
       { jobs },
       {
         headers: {
-          'Cache-Control': 'private, max-age=10, stale-while-revalidate=59',
+          // Not cached: reused for up to a minute, an edit made elsewhere (a break, a payment) showed on the invoice but not here (audit, Dec 5).
+          'Cache-Control': 'private, no-store',
         },
       }
     )

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { withFlatMonthInvoices } from "@/lib/flat-month-invoices"
 import { format } from "date-fns"
 import { prisma } from "@/lib/db"
 import { requireAuth } from "@/lib/auth"
@@ -145,7 +146,10 @@ export async function GET(request: Request) {
     })
     const subIds = subcontractors.map((s) => s.id)
 
-    const loadedUnpaidJobs = await prisma.job.findMany({
+    // A flat-rate visit's month is billed by an invoice line linked to no
+    // visit: add those invoices, so "client paid" and the after-the-client-pays
+    // cadence see them (lib/flat-month-invoices.ts).
+    const loadedUnpaidJobs = await withFlatMonthInvoices(await prisma.job.findMany({
       where: {
         subcontractorId: { in: subIds },
         subcontractorPaid: false,
@@ -165,7 +169,7 @@ export async function GET(request: Request) {
         invoiceLineItems: { include: { invoice: { select: { id: true, status: true } } } },
       },
       orderBy: { date: 'asc' },
-    })
+    }))
 
     // A split flat-paid schedule is one month of pay, and a month already paid
     // stays paid (lib/pay-groups.ts).
@@ -575,7 +579,8 @@ export async function GET(request: Request) {
         isCurrent,
         paid,
       },
-      { headers: { 'Cache-Control': 'private, max-age=10, stale-while-revalidate=59' } },
+      // Not cached: reused for up to a minute, an edit made elsewhere (a break, a payment) showed on the invoice but not here (audit, Dec 5).
+      { headers: { 'Cache-Control': 'private, no-store' } },
     )
   } catch (error) {
     console.error('Payables data error:', error)

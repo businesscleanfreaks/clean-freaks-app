@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { withFlatMonthInvoices } from '@/lib/flat-month-invoices'
 import { prisma } from '@/lib/db'
 import { getErrorMessage } from '@/lib/logger'
 import { requireAuth } from '@/lib/auth'
@@ -62,7 +63,7 @@ export async function GET(request: Request) {
     // Visits count from the start of their day, as on To-do (lib/business-time.ts).
     const dueBy = endOfBusinessToday()
 
-    const [cleaners, jobs, receipts, payments, vendors, consumables] = await Promise.all([
+    const [cleaners, loadedJobs, receipts, payments, vendors, consumables] = await Promise.all([
       prisma.subcontractor.findMany({
         where: { isActive: true },
         select: {
@@ -104,6 +105,7 @@ export async function GET(request: Request) {
               cleanerInvoiceUnit: true,
               subcontractorPayType: true,
               defaultSubcontractorRate: true,
+              clientPayType: true,
             },
           },
           location: {
@@ -113,7 +115,7 @@ export async function GET(request: Request) {
               client: { select: { id: true, name: true, propertyType: true, cleanerPayType: true } },
             },
           },
-          invoiceLineItems: { select: { invoice: { select: { status: true } } } },
+          invoiceLineItems: { select: { invoice: { select: { id: true, status: true } } } },
           // Add-ons this cleaner performed are paid on top of the clean.
           addOnServices: {
             select: { vendorId: true, subcontractorId: true, subcontractorRate: true },
@@ -224,6 +226,9 @@ export async function GET(request: Request) {
         },
       }),
     ])
+    // A flat-rate visit's month is billed by an invoice line linked to no
+    // visit: add those invoices, so "client paid" sees them (lib/flat-month-invoices.ts).
+    const jobs = await withFlatMonthInvoices(loadedJobs)
 
     // Receipts indexed for lookup: account-wide ones and per-clean ones.
     const accountWide = new Set<string>()
