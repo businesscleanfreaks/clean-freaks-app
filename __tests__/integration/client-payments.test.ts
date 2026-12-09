@@ -11,6 +11,8 @@ import { POST as recordRoute, GET as listRoute } from '@/app/api/client-payments
 import { DELETE as removeRoute } from '@/app/api/client-payments/[id]/route'
 import { GET as owedRoute } from '@/app/api/client-payments/owed/route'
 import { POST as markPaid, DELETE as undoMarkPaid } from '@/app/api/invoices/[id]/mark-paid/route'
+import { GET as clientRoute } from '@/app/api/clients/[id]/route'
+import { billingStatus } from '@/lib/client-profile'
 
 /**
  * Josh's sign-off checklist, section 6: client payments. Each `describe` is
@@ -154,6 +156,16 @@ describe('"who owes us" list: the amounts match each client\'s unpaid invoices',
       const byHand = sent.reduce((s, i) => s + i.totalAmount - i.paymentApplications.reduce((x, y) => x + y.amount + y.fee, 0), 0)
       expect(c.owed).toBe(Math.round(byHand * 100) / 100)
     }
+  })
+
+  it("the client page's Billing card says the same as the list (Josh, Dec 9: what is still owed, everywhere)", async () => {
+    const a = await client('Acme')
+    const a1 = await invoice(a.id, 1000, '2026-11-05')
+    await pay({ clientId: a.id, amount: 600, invoiceIds: [a1.id], shortfall: 'short' })
+    const body = await (await clientRoute(new Request('http://test'), { params: { id: a.id } })).json()
+    const profile = body.client ?? body
+    expect(billingStatus('recurring', profile.invoices, 'EMAIL').value).toBe('$400 due')
+    expect((await owes()).byClient.Acme).toBe(400)
   })
 })
 

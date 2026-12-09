@@ -147,6 +147,13 @@ describe("the billing card", () => {
     expect(billingStatus("recurring", [inv("OVERDUE")], "EMAIL").value).toBe("$2,050 overdue")
   })
 
+  it("a part-paid invoice shows what is still owed, as Who owes us does (Josh, Dec 9)", () => {
+    const partPaid = inv("SENT", { paymentApplications: [{ amount: 500, fee: 0 }, { amount: 70, fee: 30 }] })
+    expect(billingStatus("recurring", [partPaid], "EMAIL")).toMatchObject({ value: "$1,450 due", sub: "INV-1 sent Sep 2, $600 received" })
+    expect(billingStatus("recurring", [partPaid, inv("OVERDUE", { invoiceNumber: "INV-2", dateSent: day(8, 2) })], "EMAIL"))
+      .toMatchObject({ value: "$3,500 overdue", sub: "2 invoices open, oldest sent Aug 2, $600 received" })
+  })
+
   it("is paid up only when nothing sent is unpaid", () => {
     expect(billingStatus("recurring", [inv("PAID", { datePaid: day(9, 10) })], "EMAIL"))
       .toMatchObject({ value: "Paid up", sub: "Last paid Sep 10" })

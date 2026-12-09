@@ -10,6 +10,7 @@ import { defaultWeekday } from "./schedule-dates"
 import { ordinal } from "./client-listing-facts"
 import { pausedWas, type ClientListFacts, type ClientListStatus } from "./client-listing"
 import { isOvernight } from "./clock"
+import { owedOn } from "./client-payments"
 
 const FULL_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -304,6 +305,8 @@ export interface ProfileInvoice {
   dateSent?: Date | string | null
   datePaid?: Date | string | null
   billingPeriodStart?: Date | string | null
+  /** Recorded payments applied to it, money and fees. */
+  paymentApplications?: Array<{ amount: number; fee: number }>
 }
 
 export interface BillingStatus {
@@ -325,14 +328,19 @@ export function billingStatus(
 ): BillingStatus {
   const open = invoices.filter(i => OPEN.has(i.status))
   if (open.length > 0) {
-    const owed = open.reduce((sum, i) => sum + (i.totalAmount || 0), 0)
+    // What is still owed, as Who owes us counts it: a part-paid $1,000
+    // invoice with $600 in owes $400 (Josh, Dec 9).
+    const received = (i: ProfileInvoice) => (i.paymentApplications ?? []).reduce((sum, a) => sum + a.amount + a.fee, 0)
+    const owed = open.reduce((sum, i) => sum + owedOn({ total: i.totalAmount || 0, applied: received(i) }), 0)
+    const receivedTotal = open.reduce((sum, i) => sum + received(i), 0)
+    const partly = receivedTotal > 0 ? `, ${money(receivedTotal)} received` : ""
     const overdue = open.some(i => i.status === "OVERDUE")
     const oldest = [...open].sort((a, b) => toDate(a.dateSent ?? a.dateCreated).getTime() - toDate(b.dateSent ?? b.dateCreated).getTime())[0]
     return {
       value: `${money(owed)} ${overdue ? "overdue" : "due"}`,
       sub: open.length === 1
-        ? `${oldest.invoiceNumber ?? "Invoice"} sent ${shortDay(oldest.dateSent ?? oldest.dateCreated)}`
-        : `${open.length} invoices open, oldest sent ${shortDay(oldest.dateSent ?? oldest.dateCreated)}`,
+        ? `${oldest.invoiceNumber ?? "Invoice"} sent ${shortDay(oldest.dateSent ?? oldest.dateCreated)}${partly}`
+        : `${open.length} invoices open, oldest sent ${shortDay(oldest.dateSent ?? oldest.dateCreated)}${partly}`,
       color: overdue ? "#b4413a" : "#b45309",
     }
   }

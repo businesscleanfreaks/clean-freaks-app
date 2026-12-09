@@ -119,6 +119,8 @@ async function getClientWithDetails(id: string) {
           dateSent: true,
           datePaid: true,
           billingPeriodStart: true,
+          // The Billing card shows what is still owed on a part-paid invoice.
+          paymentApplications: { select: { amount: true, fee: true } },
         },
         orderBy: {
           dateCreated: 'desc',
