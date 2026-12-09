@@ -198,3 +198,18 @@ describe('what the month says it is', () => {
     expect(body.period.basis).toBe('projected')
   })
 })
+
+describe('no nightly "completed" marking (week 3)', () => {
+  it('a past clean still marked scheduled counts, a cancelled one does not (Josh finding #2)', async () => {
+    const sub = await prisma.subcontractor.create({ data: { name: 'Rosa' } })
+    const { location } = await makeClient('Never Marked Co')
+    const schedule = await makeSchedule(location.id, sub.id, {})
+    for (const [day, status] of [[7, 'SCHEDULED'], [14, 'COMPLETED'], [21, 'CANCELLED']] as const) {
+      await prisma.job.create({
+        data: { locationId: location.id, subcontractorId: sub.id, scheduleId: schedule.id, date: pastDay(day), clientRate: 100, subcontractorRate: 65, status },
+      })
+    }
+    const row = clientRow((await overview()).body, 'Never Marked Co')
+    expect(row).toMatchObject({ periodRevenue: 200, periodCleanerCost: 130, periodJobCount: 2 })
+  })
+})

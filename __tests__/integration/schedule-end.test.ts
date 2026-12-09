@@ -91,29 +91,3 @@ describe('an end date in the past', () => {
       .toEqual(['2026-10-12 paid', '2026-10-19 invoiced', '2026-10-21 moved'])
   })
 })
-
-describe('the nightly completion', () => {
-  it('marks done only visits the schedule still covers, for a client still active', async () => {
-    const running = await seed('Running Co')
-    const ended = await seed('Ended Co', { endDate: noon('2026-10-11') })
-    const paused = await seed('Paused Co', { endDate: noon('2026-10-09'), pauseFrom: noon('2026-10-10'), pauseTo: null })
-    const stopped = await seed('Stopped Co')
-    await prisma.client.update({ where: { id: stopped.client.id }, data: { isActive: false } })
-
-    const a = await running.visit('2026-10-19')
-    const b = await ended.visit('2026-10-05')
-    const c = await ended.visit('2026-10-19') // after its end
-    const d = await paused.visit('2026-10-19') // inside the pause
-    const e = await stopped.visit('2026-10-19') // the client stopped
-
-    const res = await autoComplete(new Request('http://test/api/jobs/auto-complete', { method: 'POST' }))
-    expect(res.status).toBe(200)
-
-    const status = async (id: string) => (await prisma.job.findUnique({ where: { id } }))!.status
-    expect(await status(a.id)).toBe('COMPLETED')
-    expect(await status(b.id)).toBe('COMPLETED')
-    expect(await status(c.id)).toBe('SCHEDULED')
-    expect(await status(d.id)).toBe('SCHEDULED')
-    expect(await status(e.id)).toBe('SCHEDULED')
-  })
-})

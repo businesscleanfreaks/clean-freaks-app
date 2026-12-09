@@ -5,6 +5,7 @@ import { formatCurrency } from "@/lib/utils"
 import { X, Receipt, CheckCircle } from "lucide-react"
 import type { ClientWithDetails, ClientJobSummary } from "@/lib/types"
 import type { ClientLocation } from "./client-detail-types"
+import { hasHappened } from "@/lib/business-time"
 
 interface ClientInvoiceModalProps {
   client: ClientWithDetails
@@ -22,7 +23,7 @@ export function ClientInvoiceModal({ client, onClose, onCreateInvoice, creatingI
     loc.jobs?.forEach((job: ClientJobSummary) => {
       const jobDate = new Date(job.date)
       // Only include completed jobs that are in the past (not future jobs)
-      if (job.status === 'COMPLETED' && !job.invoiced && jobDate <= today) {
+      if (hasHappened(job) && !job.invoiced) {
         uninvoicedJobs.push({
           id: job.id,
           date: jobDate,

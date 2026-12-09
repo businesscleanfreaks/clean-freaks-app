@@ -8,6 +8,7 @@ import { showError, showSuccess } from "@/lib/toast"
 import { buildCorrectionRows, correctionToast, type CorrectionTarget } from "@/lib/invoice-correction"
 import { cadenceLabel, cellStyle, scheduleSummaryLabel, type CellMark } from "@/lib/schedule-check"
 import { parseDateOnly } from "@/lib/date-only"
+import { hasHappened } from "@/lib/business-time"
 
 /**
  * Schedule check — "did the month go as planned?" for a per-clean invoice.
@@ -52,7 +53,7 @@ const PRIORITY: Record<CleanMark, number> = { completed: 4, oneoff: 3, scheduled
 export function markFor(clean: ScheduleCheckClean): CleanMark {
   if (clean.status === "CANCELLED" || clean.status === "SKIPPED") return "cancelled"
   if (clean.isOneOff) return "oneoff"
-  if (clean.status === "COMPLETED") return "completed"
+  if (hasHappened(clean)) return "completed"
   return "scheduled"
 }
 

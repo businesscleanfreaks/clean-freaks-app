@@ -59,7 +59,8 @@ export function monthVisits(period: MonthPeriod, clientIds?: readonly string[]) 
   return visitsBetween(
     period.periodStart,
     period.periodEnd,
-    period.isPastMonth ? ["COMPLETED"] : ["COMPLETED", "SCHEDULED"],
+    // A past scheduled clean happened unless cancelled (no nightly marking, week 3).
+    ["COMPLETED", "SCHEDULED"],
     clientIds,
   )
 }
@@ -157,7 +158,7 @@ export async function lastThreeMonthsByClient(
   const months = [3, 2, 1].map(back => monthPeriod(now.getFullYear(), now.getMonth() - back, now))
   // One query for the three months, then each month on its own: the Clients
   // list runs on one database connection per request.
-  const visits = await visitsBetween(months[0].periodStart, months[2].periodEnd, ["COMPLETED"], clientIds)
+  const visits = await visitsBetween(months[0].periodStart, months[2].periodEnd, ["COMPLETED", "SCHEDULED"], clientIds)
   const money = await pauseMoneyForPeriods(months, clientIds)
   const totals = new Map<string, number>()
   for (const m of months) {

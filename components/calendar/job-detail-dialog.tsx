@@ -33,6 +33,7 @@ import { getCleanerColorInfo } from "@/lib/calendar-design-tokens"
 import useSWR from "swr"
 import { fetcher } from "@/lib/fetcher"
 import type { Subcontractor, AddOnService } from "@/types"
+import { hasHappened } from "@/lib/business-time"
 
 interface JobDetailDialogProps {
   job: CalendarJob | null
@@ -177,7 +178,9 @@ function JobDetailDialogInner({ job, open, onOpenChange, subcontractors }: JobDe
 
   // ─── Render ──────────────────────────────────────────────────────────────────
 
-  const mobileStatus = getMobileStatusStyle(job.status)
+  // A clean whose day has come shows as done unless cancelled (no nightly marking).
+  const shownStatus = hasHappened(job) ? "COMPLETED" : job.status
+  const mobileStatus = getMobileStatusStyle(shownStatus)
   const jobTimeDisplay = displayTime
     ? formatTime(displayTime)
     : job.startWindowBegin
@@ -2158,7 +2161,7 @@ function JobDetailDialogInner({ job, open, onOpenChange, subcontractors }: JobDe
                       borderColor: mobileStatus.border,
                     }}
                   >
-                    {getMobileStatusLabel(job.status)}
+                    {getMobileStatusLabel(shownStatus)}
                   </span>
                 </div>
               )}
@@ -2449,7 +2452,7 @@ function JobDetailDialogInner({ job, open, onOpenChange, subcontractors }: JobDe
                       letterSpacing: '0.04em',
                     }}
                   >
-                    {getMobileStatusLabel(job.status)}
+                    {getMobileStatusLabel(shownStatus)}
                   </span>
                   {job.scheduleId ? (
                     <span className="text-[11px] text-gray-400">{scheduleLine || job.location.name}</span>

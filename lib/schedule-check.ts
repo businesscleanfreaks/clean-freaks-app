@@ -1,4 +1,5 @@
 import { parseDateOnly } from './date-only'
+import { hasHappened } from './business-time'
 /**
  * The schedule check card in the invoice review: what the month was supposed to
  * look like, and whether it went that way.
@@ -172,7 +173,7 @@ export function countCleans(month: string, cleans: CountableClean[]): CleanCount
         ? "cancelled"
         : clean.isOneOff
           ? "oneoff"
-          : clean.status === "COMPLETED"
+          : hasHappened(clean)
             ? "completed"
             : "scheduled"
 

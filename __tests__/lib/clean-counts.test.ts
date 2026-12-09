@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest"
 import { billableCleanCount, countCleans, scheduleSummaryLabel } from "@/lib/schedule-check"
 
 const clean = (day: number, over: { status?: string; isOneOff?: boolean } = {}) => ({
@@ -6,6 +6,10 @@ const clean = (day: number, over: { status?: string; isOneOff?: boolean } = {}) 
   status: "COMPLETED",
   ...over,
 })
+
+// Before the fixtures' month: a scheduled clean here has not happened yet (no nightly marking, week 3).
+beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-08-01T20:00:00.000Z")) })
+afterAll(() => vi.useRealTimers())
 
 describe("countCleans", () => {
   it("counts a straightforward month", () => {

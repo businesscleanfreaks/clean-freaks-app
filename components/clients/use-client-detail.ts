@@ -23,6 +23,7 @@ import {
   getScheduleHistoryOverview, getInitials
 } from "./client-detail-helpers"
 import type { ClientWithDetails, ClientJobSummary, InvoiceSummary } from "@/lib/types"
+import { hasHappened } from "@/lib/business-time"
 
 interface UseClientDetailOptions {
   client: ClientWithDetails
@@ -300,7 +301,7 @@ export function useClientDetail({ client: initialClient, onDataChange }: UseClie
 
     const activities: ActivityEntry[] = []
     client.locations?.forEach((loc: ClientLocation) => {
-      loc.jobs?.filter((j: ClientJobSummary) => j.status === 'COMPLETED').slice(0, 3).forEach((job: ClientJobSummary) => {
+      loc.jobs?.filter((j: ClientJobSummary) => hasHappened(j)).slice(0, 3).forEach((job: ClientJobSummary) => {
         activities.push({
           type: 'completed',
           title: 'Service Completed',
@@ -657,7 +658,7 @@ export function useClientDetail({ client: initialClient, onDataChange }: UseClie
       client.locations?.forEach((loc: ClientLocation) => {
         loc.jobs?.forEach((job: ClientJobSummary) => {
           const jobDate = new Date(job.date)
-          if (job.status === 'COMPLETED' && !job.invoiced && jobDate <= today) {
+          if (hasHappened(job) && !job.invoiced) {
             uninvoicedJobs.push(job.id)
           }
         })

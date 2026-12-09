@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import { showSuccess, showError, showApiError, showWarning } from "@/lib/toast"
 import { keptAfterEndNote } from "@/lib/schedule-end-note"
 import type { ClientWithDetails } from "@/lib/types"
+import { hasHappened } from "@/lib/business-time"
 
 type LooseSchedule = {
   id: string
@@ -89,7 +90,7 @@ export function TrialStatusPanel({
       const d = toDate(j.date)
       return d ? d >= start && d <= winEnd && j.status !== "CANCELLED" : false
     })
-    const done = jobs.filter((j) => j.status === "COMPLETED").length
+    const done = jobs.filter((j) => hasHappened(j)).length
     let dl: number | null = null
     if (end) {
       const today = new Date(); today.setHours(0, 0, 0, 0)

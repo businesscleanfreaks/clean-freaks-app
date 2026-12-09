@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest'
 import { markFor, buildDayMap, countByMark, type ScheduleCheckClean } from '@/components/invoices/workspace/schedule-check'
 
 const clean = (over: Partial<ScheduleCheckClean> & { date: string }): ScheduleCheckClean => ({
   status: 'SCHEDULED', ...over,
 })
+
+// Before the fixtures' month: a scheduled clean here has not happened yet (no nightly marking, week 3).
+beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-06-01T20:00:00.000Z')) })
+afterAll(() => vi.useRealTimers())
 
 describe('markFor', () => {
   it('marks a cancelled or skipped clean as cancelled, whatever else it is', () => {

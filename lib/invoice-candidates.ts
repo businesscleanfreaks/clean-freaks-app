@@ -8,7 +8,7 @@
  * on its own (clientCandidates), from its exceptions and the line items for
  * its billing type (flatRateLineItems, perCleanLineItems).
  */
-import { businessNow } from '@/lib/business-time'
+import { businessNow, hasHappened } from '@/lib/business-time'
 import { prisma } from "@/lib/db"
 import { startOfMonth, endOfMonth, format } from "date-fns"
 import { getBillingStartDate } from "@/lib/billing-settings"
@@ -992,7 +992,7 @@ function clientCandidates(data: PeriodData, dates: PeriodDates, clientId: string
           existingInvoiceNumber,
           existingInvoiceStatus,
           jobCount: scheduleJobs.length,
-          completedCount: scheduleJobs.filter(j => j.status === 'COMPLETED').length,
+          completedCount: scheduleJobs.filter(j => hasHappened(j)).length,
           hasEmail,
           jobIds: scheduleJobs.map(job => job.id),
         })
@@ -1012,7 +1012,7 @@ function clientCandidates(data: PeriodData, dates: PeriodDates, clientId: string
         existingInvoiceNumber,
         existingInvoiceStatus,
         jobCount: uninvoicedJobs.length,
-        completedCount: uninvoicedJobs.filter(j => j.status === 'COMPLETED').length,
+        completedCount: uninvoicedJobs.filter(j => hasHappened(j)).length,
         hasEmail,
         jobIds: uninvoicedJobs.map(job => job.id),
       })
@@ -1043,7 +1043,7 @@ function clientCandidates(data: PeriodData, dates: PeriodDates, clientId: string
       }, 0),
       existingInvoiceStatus: 'MARKED_INVOICED',
       jobCount: manuallyMarkedJobs.length,
-      completedCount: manuallyMarkedJobs.filter(j => j.status === 'COMPLETED').length,
+      completedCount: manuallyMarkedJobs.filter(j => hasHappened(j)).length,
       hasEmail,
       jobIds: manuallyMarkedJobs.map(job => job.id),
     })

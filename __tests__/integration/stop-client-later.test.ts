@@ -10,6 +10,7 @@ import { prisma } from '@/lib/db'
 import { resetDb } from './db-helpers'
 import { PUT as putClient } from '@/app/api/clients/[id]/route'
 import { POST as autoComplete } from '@/app/api/jobs/auto-complete/route'
+import { hasHappened } from '@/lib/business-time'
 import { GET as dashboard } from '@/app/api/dashboard/client-overview/route'
 import { GET as candidates } from '@/app/api/invoices/candidates/route'
 import { regenerateJobsForSchedule } from '@/lib/regenerate-schedule-jobs'
@@ -86,7 +87,7 @@ describe('stopping a client from a later date', () => {
     expect((await month(clientId, '2027-01')).invoice).toBe(0)
   })
 
-  it('on the stop day the nightly job marks the last cleans done, then the client inactive; December still counts', async () => {
+  it('on the stop day the nightly job sets the client inactive; the last cleans count as done; December still counts', async () => {
     const { clientId } = await seed()
     await putClient(put({ isActive: false, stopFrom: '2026-12-14' }), ctx(clientId))
     const decBefore = await month(clientId, '2026-12')
@@ -99,7 +100,7 @@ describe('stopping a client from a later date', () => {
     await autoComplete(cron())
     expect(await active(clientId)).toBe(false)
     const lastClean = await prisma.job.findFirstOrThrow({ where: { location: { clientId }, date: noon('2026-12-10') } })
-    expect(lastClean.status).toBe('COMPLETED')
+    expect(hasHappened(lastClean)).toBe(true) // no nightly marking (week 3)
 
     at('2026-12-15T20:00:00.000Z')
     const decAfter = await month(clientId, '2026-12')

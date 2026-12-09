@@ -4,6 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { Building2, ChevronRight, Home } from "lucide-react"
 import { formatCurrency } from "@/lib/utils"
+import { hasHappened } from "@/lib/business-time"
 
 export interface ProfileVisit {
   id: string
@@ -100,7 +101,7 @@ export function ProfileAccounts({ accounts, period, singleMonth = true, emptyPhr
       {!collapsed && accounts.map(a => {
         const isOpen = open === a.id
         const residential = a.propertyType === "RESIDENTIAL"
-        const extra = a.visits.filter(v => v.status === "COMPLETED").length - a.completedCount
+        const extra = a.visits.filter(v => hasHappened(v)).length - a.completedCount
         return (
           <div key={a.id} className="border-b border-[#f6f6f3] last:border-b-0">
             <button
@@ -178,7 +179,7 @@ export function ProfileAccounts({ accounts, period, singleMonth = true, emptyPhr
                     {Array.from({ length: daysInMonth }, (_, i) => {
                       const day = i + 1
                       const visit = a.visits.find(v => new Date(v.date).getDate() === day)
-                      const done = visit?.status === "COMPLETED"
+                      const done = !!visit && hasHappened(visit)
                       const skipped = visit?.status === "CANCELLED"
                       return (
                         <span
@@ -217,7 +218,7 @@ export function ProfileAccounts({ accounts, period, singleMonth = true, emptyPhr
                       </span>
                       <span
                         className="h-[7px] w-[7px] flex-none rounded-full"
-                        style={{ background: v.status === "COMPLETED" ? "#15793f" : v.status === "CANCELLED" ? "#d5d8dc" : "#e2e5e9" }}
+                        style={{ background: hasHappened(v) ? "#15793f" : v.status === "CANCELLED" ? "#d5d8dc" : "#e2e5e9" }}
                       />
                       <span className="min-w-0 flex-1 truncate text-[11.5px] text-[#6b6f73]">
                         {v.note || (v.status === "CANCELLED" ? "Skipped by client" : "")}

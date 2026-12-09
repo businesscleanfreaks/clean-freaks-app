@@ -23,6 +23,7 @@ import { regenerateJobsForSchedule } from '@/lib/regenerate-schedule-jobs'
 import { POST as pauseSchedule } from '@/app/api/schedules/[id]/pause/route'
 import { POST as changeGoingForward } from '@/app/api/schedules/[id]/change-going-forward/route'
 import { GET as autoComplete } from '@/app/api/jobs/auto-complete/route'
+import { hasHappened } from '@/lib/business-time'
 
 /** Thursday, October 15, 2026, at 6:30 PM in Los Angeles (already the 16th in UTC). */
 const EVENING_OCT_15 = new Date('2026-10-16T01:30:00.000Z')
@@ -125,8 +126,8 @@ describe('in the evening in Los Angeles', () => {
   })
 })
 
-describe('the nightly run at 10 PM Los Angeles time', () => {
-  it("leaves that evening's clean scheduled and completes the day before", async () => {
+describe('at 10 PM Los Angeles time (no nightly marking since week 3)', () => {
+  it("that evening's clean counts on its day, the next day's does not, and nothing is marked", async () => {
     vi.setSystemTime(NIGHTLY_RUN)
     const { location, sub } = await thursdayClient()
     const oneOff = (ymd: string) =>
@@ -141,14 +142,15 @@ describe('the nightly run at 10 PM Los Angeles time', () => {
           status: 'SCHEDULED',
         },
       })
-    const yesterday = await oneOff('2026-10-14')
     const tonight = await oneOff('2026-10-15')
+    const tomorrow = await oneOff('2026-10-16') // already the 16th in UTC
 
     const res = await autoComplete(new Request('http://test/api/jobs/auto-complete'))
     expect(res.status).toBe(200)
 
-    const status = async (id: string) => (await prisma.job.findUniqueOrThrow({ where: { id } })).status
-    expect(await status(tonight.id)).toBe('SCHEDULED')
-    expect(await status(yesterday.id)).toBe('COMPLETED')
+    const visit = async (id: string) => prisma.job.findUniqueOrThrow({ where: { id } })
+    expect((await visit(tonight.id)).status).toBe('SCHEDULED')
+    expect(hasHappened(await visit(tonight.id))).toBe(true)
+    expect(hasHappened(await visit(tomorrow.id))).toBe(false)
   })
 })

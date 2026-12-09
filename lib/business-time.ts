@@ -122,3 +122,15 @@ export function businessDayKey(value: Date | string): string | null {
     day: "2-digit",
   }).format(date)
 }
+
+/**
+ * A clean counts as done unless it was cancelled, once its day has come in
+ * Los Angeles. Nothing marks it "completed" overnight any more (week 3, Josh:
+ * "a scheduled clean counts as happening unless you cancel or change it").
+ */
+export function hasHappened(visit: { status?: string | null; date?: Date | string | null }, now: Date = new Date()): boolean {
+  if (!visit.date || visit.status === "CANCELLED" || visit.status === "SKIPPED") return false
+  if (visit.status === "COMPLETED") return true // marked done by hand
+  const day = typeof visit.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(visit.date) ? visit.date : businessDayKey(visit.date)
+  return day !== null && day <= businessTodayKey(now)
+}

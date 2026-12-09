@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { businessTodayKey, endOfBusinessToday } from '@/lib/business-time'
+import { businessTodayKey, endOfBusinessToday, hasHappened } from '@/lib/business-time'
 import { prisma } from '@/lib/db'
 import { requireAuth } from '@/lib/auth'
 import { logger } from '@/lib/logger'
@@ -124,7 +124,7 @@ export async function GET(
 
     const accounts = Array.from(byAccount.entries()).map(([locationId, list]) => {
       const first = list[0]
-      const done = list.filter(j => j.status === 'COMPLETED')
+      const done = list.filter(j => hasHappened(j))
       const skipped = list.filter(j => j.status === 'CANCELLED')
       // As on the Cleaners page: read from the scheduled work; one-off cleans
       // alone are paid per clean.
