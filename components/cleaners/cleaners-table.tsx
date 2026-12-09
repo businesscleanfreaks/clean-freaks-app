@@ -36,7 +36,7 @@ interface AccountRow {
   invoiceUnit: "PER_ACCOUNT" | "PER_CLEAN"
   /** FLAT_RATE: the cleaner is paid the month once, however many cleans. */
   payType: "FLAT_RATE" | "PER_CLEAN"
-  /** What the account's unpaid work comes to (lib/cleaner-payables accountOwed). */
+  /** What the account's unpaid work comes to (lib/cleaner-pay.ts). */
   owed: number
   clientHasPaid: boolean
   invoiceTally: { expected: number; received: number; complete: boolean }

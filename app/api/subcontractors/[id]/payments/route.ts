@@ -25,6 +25,7 @@ import {
 } from '@/lib/payment-obligations'
 import { flatPayGroups } from '@/lib/pay-groups'
 import { pauseMoneyFor, pauseMonth } from '@/lib/pause-money-db'
+import { cleanerPayType, ownAddOnTotal } from '@/lib/cleaner-pay'
 
 export async function POST(
   request: Request,
@@ -47,12 +48,6 @@ export async function POST(
     
     const { jobIds, addOnIds, datePaid, notes } = validationResult.data
 
-    // An add-on belongs to THIS cleaner's pay only when nobody else performs it:
-    // not an outside vendor, and not a different in-house cleaner. (Jobs queried
-    // below all have subcontractorId === this cleaner, so === resolvedParams.id is
-    // equivalent to === job.subcontractorId.)
-    const creditsThisCleaner = (addOn: { vendorId: string | null; subcontractorId: string | null }) =>
-      !addOn.vendorId && (!addOn.subcontractorId || addOn.subcontractorId === resolvedParams.id)
 
     // Get billing start date to prevent paying pre-cutoff jobs
     const billingStartDate = await getBillingStartDate()
@@ -205,10 +200,9 @@ export async function POST(
       scheduleId: job.scheduleId,
       subcontractorRate: job.subcontractorRate,
       clientId: job.location.client.id,
-      subcontractorPayType: job.schedule?.subcontractorPayType ?? null,
-      addOnTotal: job.addOnServices
-        .filter(creditsThisCleaner)
-        .reduce((sum, addOn) => sum + addOn.subcontractorRate, 0),
+      // The same rules the screens show it by (lib/cleaner-pay.ts).
+      subcontractorPayType: cleanerPayType(job),
+      addOnTotal: ownAddOnTotal(job),
       payGroupId: (job.scheduleId && payGroupOf.get(job.scheduleId)) || null,
       status: job.status,
       cancellationFee: job.cancellationFee,

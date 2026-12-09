@@ -9,12 +9,10 @@
  *  - Some teams do not invoice at all; their work never waits on one.
  *  - Each cleaner has their own pay-by day of the month (default the 3rd).
  *
- * Pure: no Prisma, no React, so the money rules are testable on their own.
+ * Pure: no Prisma, no React, so the rules are testable on their own. What an
+ * account is owed comes from lib/cleaner-pay.ts.
  */
 
-import { cleanerOwedForCancellation } from "./cancellation-fee"
-import { flatMonthPay } from "./payment-obligations"
-import { reducedFlatMonth } from "./pause-credit"
 
 /** How an account bills us for a month's work. */
 export type InvoiceUnit = "PER_ACCOUNT" | "PER_CLEAN"
@@ -189,117 +187,4 @@ export function zelleMemo(clientName: string, period: string): string {
   const [y, m] = period.split("-").map(Number)
   const month = new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "long" })
   return `The Clean Freaks Pay - ${clientName} - ${month}`
-}
-
-export interface OwedItem {
-  id: string
-  paid: boolean
-  /** The cleaner's rate for this clean. Ignored for flat-rate months. */
-  rate: number
-  cancelled?: boolean
-  cancellationFee?: number | null
-  /** Null for one-off work. */
-  scheduleId?: string | null
-  /**
-   * Add-ons on this clean that this cleaner performed. Paid on top of both
-   * rules — an extra job is extra money even in a flat-rate month.
-   */
-  addOnRate?: number
-  /**
-   * "YYYY-MM" of the clean. Only read by `accountOwedOverMonths`, which needs
-   * to know where one flat-rate month ends and the next begins.
-   */
-  month?: string
-}
-
-/**
- * What a cleaner is owed for one account in one month.
- *
- * The rule that matters: a FLAT_RATE recurring account owes its monthly rate
- * ONCE, however many cleans happened. Summing the rate per clean inflates it by
- * the visit count — on this data that turned $13,140 into $163,240.
- *
- * Cancelled cleans never earn the rate but do pass their gas fee through, so
- * they are added on top of whichever rule applies.
- */
-export function accountOwed(
-  items: OwedItem[],
-  payType: "FLAT_RATE" | "PER_CLEAN",
-  /**
-   * The month's flat pay. Leave it out and it is worked out from the cleans
-   * themselves, each at the rate it was done at (lib/payment-obligations.ts
-   * flatMonthPay) · what Payables shows and the payment records. Passing the
-   * schedule's current rate is what made this page disagree with them.
-   */
-  monthlyRate?: number,
-  /** Off the flat month for a pause (lib/pause-money.ts). */
-  pauseReduction?: number,
-): number {
-  const unpaid = items.filter(i => !i.paid)
-  const fees = unpaid
-    .filter(i => i.cancelled)
-    .reduce((sum, i) => sum + cleanerOwedForCancellation(i.cancellationFee), 0)
-
-  const addOns = unpaid
-    .filter(i => !i.cancelled)
-    .reduce((sum, i) => sum + (i.addOnRate || 0), 0)
-
-  if (payType === "FLAT_RATE") {
-    // Earned by cleans that actually happened; a month of pure cancellations
-    // owes the fees and nothing more.
-    const happened = items.filter(i => !i.cancelled && i.scheduleId)
-    // A flat month is only ever paid as a whole month, so a paid clean in it
-    // means the month is paid. Cleans after that payment do not owe it again:
-    // they used to bring the whole month back (audit #7).
-    const settled = happened.some(i => i.paid)
-    const hasRealClean = !settled && unpaid.some(i => !i.cancelled && i.scheduleId)
-    const month = reducedFlatMonth(
-      monthlyRate ?? flatMonthPay(happened.map(i => ({ subcontractorRate: i.rate, status: "COMPLETED" }))),
-      pauseReduction,
-    )
-    // A one-off clean at a flat-rate account (an extra, a post-renovation
-    // clean) is paid on top of the month, at its own rate, as the payment
-    // pays it (lib/payment-obligations.ts). It was counted in neither part, so
-    // the Cleaners page and the cleaner's profile were $260 under the
-    // Dashboard for October (Josh, Nov 18: InfoCheck Suite 205, Mayrene $120
-    // on Oct 4 and Maggie $140 on Oct 12).
-    const oneOffs = unpaid
-      .filter(i => !i.cancelled && !i.scheduleId)
-      .reduce((sum, i) => sum + (i.rate || 0), 0)
-    return (hasRealClean ? month : 0) + oneOffs + addOns + fees
-  }
-
-  return (
-    unpaid.filter(i => !i.cancelled).reduce((sum, i) => sum + (i.rate || 0), 0) + addOns + fees
-  )
-}
-
-/**
- * The same rule applied over a span of months.
- *
- * A flat-rate account owes its monthly rate once PER MONTH, so a quarter of
- * unpaid work owes it three times. `accountOwed` deliberately answers for a
- * single month; handing it a quarter's jobs returns one month's rate for three
- * months' work and understates the bill. Grouping by `month` first keeps the
- * "once, however many cleans" rule intact inside each month.
- *
- * For PER_CLEAN this is the same number either way — it is a plain sum.
- */
-export function accountOwedOverMonths(
-  items: OwedItem[],
-  payType: "FLAT_RATE" | "PER_CLEAN",
-  monthlyRate?: number,
-  /** A month's pause reduction, by "yyyy-MM" (lib/pause-money.ts). */
-  pauseReductionFor?: (month: string) => number | undefined,
-): number {
-  const byMonth = new Map<string, OwedItem[]>()
-  for (const item of items) {
-    const key = item.month ?? ""
-    byMonth.set(key, [...(byMonth.get(key) ?? []), item])
-  }
-  let total = 0
-  for (const [month, group] of byMonth) {
-    total += accountOwed(group, payType, monthlyRate, pauseReductionFor?.(month))
-  }
-  return total
 }

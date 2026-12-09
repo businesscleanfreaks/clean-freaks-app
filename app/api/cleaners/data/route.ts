@@ -5,7 +5,6 @@ import { getErrorMessage } from '@/lib/logger'
 import { requireAuth } from '@/lib/auth'
 import { businessNow, businessTodayKey, endOfBusinessToday } from '@/lib/business-time'
 import {
-  accountOwed,
   clampDay,
   jobPayState,
   tallyAccountInvoices,
@@ -20,7 +19,7 @@ import {
   type ConsumableKind,
   type ConsumableRecord,
 } from '@/lib/consumables'
-import { pauseMoneyFor, pauseMonth } from '@/lib/pause-money-db'
+import { cleanerPay, cleanerPayType } from '@/lib/cleaner-pay'
 
 export const dynamic = 'force-dynamic'
 
@@ -261,8 +260,9 @@ export async function GET(request: Request) {
 
     type JobRow = (typeof jobs)[number]
 
-    // Breaks and pauses reduce a flat-paid cleaner's month as chosen (lib/pause-money.ts).
-    const pauseMoney = await pauseMoneyFor([pauseMonth(period)], { locationIds: [...new Set(jobs.map(j => j.locationId))] })
+    // What the visits owe the cleaners, exactly as a payment of them records
+    // it (lib/cleaner-pay.ts), the same answer To-do gives.
+    const pay = await cleanerPay(jobs)
 
     const rows = cleaners
       .map(c => {
@@ -310,41 +310,14 @@ export async function GET(request: Request) {
           const amountOf = (j: JobRow) =>
             j.status === 'CANCELLED' ? j.cancellationFee ?? 0 : j.subcontractorRate || 0
 
-          // A FLAT_RATE recurring account owes its monthly rate ONCE, however
-          // many cleans it had. Summing per clean inflated this by the visit
-          // count — 12x on the real data.
           // Read from the account's scheduled work: an account with only
-          // one-off cleans this month is paid per clean, whatever the client's
-          // usual arrangement.
+          // one-off cleans this month is paid per clean.
           const scheduled = accountJobs.find(j => j.scheduleId)
           const payType: 'FLAT_RATE' | 'PER_CLEAN' =
-            scheduled && (scheduled.schedule?.subcontractorPayType ?? scheduled.location.client.cleanerPayType) === 'FLAT_RATE'
-              ? 'FLAT_RATE'
-              : 'PER_CLEAN'
-          // The month's flat pay comes from its cleans (accountOwed), the same
-          // rule Payables and the payment use.
-          const owed = accountOwed(
-            accountJobs.map(j => ({
-              id: j.id,
-              paid: j.subcontractorPaid,
-              rate: j.subcontractorRate || 0,
-              cancelled: j.status === 'CANCELLED',
-              cancellationFee: j.cancellationFee,
-              scheduleId: j.scheduleId,
-              // Work done by an outside vendor, or by a different in-house
-              // cleaner, is paid through them rather than this cleaner.
-              addOnRate: (j.addOnServices ?? []).reduce(
-                (sum, a) =>
-                  !a.vendorId && (!a.subcontractorId || a.subcontractorId === c.id)
-                    ? sum + (a.subcontractorRate || 0)
-                    : sum,
-                0,
-              ),
-            })),
-            payType,
-            undefined,
-            pauseMoney.byLocation.get(`${locationId}:${period}`),
-          )
+            scheduled && cleanerPayType(scheduled) === 'FLAT_RATE' ? 'FLAT_RATE' : 'PER_CLEAN'
+          // Two flat services at one location are two months of pay, a month
+          // already paid owes nothing, breaks come off by service.
+          const owed = pay.owed(accountJobs.map(j => j.id))
 
           return {
             id: locationId,

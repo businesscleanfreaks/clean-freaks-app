@@ -1,7 +1,6 @@
 import { prisma } from '@/lib/db'
 import { revalidatePath } from 'next/cache'
 import { logger } from '@/lib/logger'
-import { recalculateSubcontractorBalance } from './subcontractor-balance'
 
 /**
  * Invalidates dashboard cache to force recalculation

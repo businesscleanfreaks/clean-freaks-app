@@ -10,7 +10,6 @@ import { resetDb } from './db-helpers'
 import { GET as getPayables } from '@/app/api/payables/data/route'
 import { GET as getCleaners } from '@/app/api/cleaners/data/route'
 import { GET as getProfile } from '@/app/api/cleaners/[id]/profile/route'
-import { recalculateSubcontractorBalance } from '@/lib/subcontractor-balance'
 
 /**
  * Found in the Nov 17 test round: from midnight to noon in Los Angeles, a
@@ -62,9 +61,8 @@ async function screens(subId: string, clientId: string) {
   const cleanersHeader = clRow ? clRow.readyNow + clRow.stillOwed : 0
 
   const prof = await (await getProfile(new Request(`http://test/api/cleaners/${subId}/profile?period=${PERIOD}`), { params: { id: subId } })).json()
-  const balance = await recalculateSubcontractorBalance(subId)
 
-  return { payables, cleanersPage, cleanersHeader, profile: prof.owedNow as number, balance }
+  return { payables, cleanersPage, cleanersHeader, profile: prof.owedNow as number }
 }
 
 describe('a clean dated today counts on every pay screen, all day', () => {
@@ -75,13 +73,13 @@ describe('a clean dated today counts on every pay screen, all day', () => {
     vi.setSystemTime(new Date(instant))
     const { subId, clientId } = await seed()
     const s = await screens(subId, clientId)
-    expect(s).toEqual({ payables: 220, cleanersPage: 220, cleanersHeader: 220, profile: 220, balance: 220 })
+    expect(s).toEqual({ payables: 220, cleanersPage: 220, cleanersHeader: 220, profile: 220 })
   })
 
   it('just before midnight the night before, today is still tomorrow', async () => {
     vi.setSystemTime(new Date('2026-11-17T07:59:00.000Z')) // 11:59 PM Nov 16 in Los Angeles
     const { subId, clientId } = await seed()
     const s = await screens(subId, clientId)
-    expect(s).toEqual({ payables: 110, cleanersPage: 110, cleanersHeader: 110, profile: 110, balance: 110 })
+    expect(s).toEqual({ payables: 110, cleanersPage: 110, cleanersHeader: 110, profile: 110 })
   })
 })

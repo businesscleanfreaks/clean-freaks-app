@@ -5,16 +5,12 @@ import { requireAuth } from '@/lib/auth'
 import { logger } from '@/lib/logger'
 import { handleApiError } from '@/lib/api-error-handler'
 import { THRESHOLD_1099 } from '@/lib/payouts-1099'
-import { accountOwedOverMonths } from '@/lib/cleaner-payables'
+import { cleanerPay, cleanerPayType, ownAddOnTotal } from '@/lib/cleaner-pay'
+import { jobPay } from '@/lib/payment-obligations'
 import { rangeBounds, type RangeKind } from '@/lib/profile-range'
 import { cleanerFileUrl } from '@/lib/cleaner-files'
-import { pauseMoneyFor, pauseMonth } from '@/lib/pause-money-db'
 
 export const dynamic = 'force-dynamic'
-
-/** "YYYY-MM" in local time, matching how the range bounds are built. */
-const monthKey = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 
 /**
  * Everything the cleaner profile shows: who they are, their accounts, the
@@ -79,7 +75,7 @@ export async function GET(
           ],
         },
         select: {
-          id: true, date: true, status: true, scheduleId: true,
+          id: true, date: true, status: true, scheduleId: true, subcontractorId: true, locationId: true,
           subcontractorRate: true, subcontractorPaid: true, cancellationFee: true, notes: true,
           location: {
             select: {
@@ -122,11 +118,9 @@ export async function GET(
       byAccount.set(j.location.id, [...(byAccount.get(j.location.id) ?? []), j])
     }
 
-    // Breaks and pauses reduce a flat-paid cleaner's month as chosen (lib/pause-money.ts).
-    const pauseMoney = await pauseMoneyFor(
-      [...new Set(jobs.map(j => monthKey(j.date)))].map(pauseMonth),
-      { locationIds: [...byAccount.keys()] },
-    )
+    // What the visits owe, exactly as a payment of them records it
+    // (lib/cleaner-pay.ts), the same answer as To-do and the Cleaners page.
+    const pay = await cleanerPay(jobs)
 
     const accounts = Array.from(byAccount.entries()).map(([locationId, list]) => {
       const first = list[0]
@@ -135,8 +129,7 @@ export async function GET(
       // As on the Cleaners page: read from the scheduled work; one-off cleans
       // alone are paid per clean.
       const scheduled = list.find(j => j.scheduleId) ?? null
-      const flat = !!scheduled &&
-        (scheduled.schedule?.subcontractorPayType ?? scheduled.location.client.cleanerPayType) === 'FLAT_RATE'
+      const flat = !!scheduled && cleanerPayType(scheduled) === 'FLAT_RATE'
       return {
         id: locationId,
         clientId: first.location.client.id,
@@ -152,33 +145,8 @@ export async function GET(
         scheduledCount: list.length,
         skippedCount: skipped.length,
         allPaid: list.every(j => j.subcontractorPaid),
-        // Must use the shared rule: a FLAT_RATE month owes its rate ONCE, not
-        // once per clean. Summing per job here inflated Maggie to $171,290
-        // against a true $13,140. Over a quarter or all time that "once" is
-        // once per month, which is what the month key below is for.
-        owed: accountOwedOverMonths(
-          list.map(j => ({
-            id: j.id,
-            month: monthKey(j.date),
-            paid: j.subcontractorPaid,
-            rate: j.subcontractorRate || 0,
-            cancelled: j.status === 'CANCELLED',
-            cancellationFee: j.cancellationFee,
-            scheduleId: j.scheduleId,
-            // Work done by an outside vendor, or by a different in-house
-            // cleaner, is paid through them rather than this one.
-            addOnRate: (j.addOnServices ?? []).reduce(
-              (sum, a) =>
-                !a.vendorId && (!a.subcontractorId || a.subcontractorId === id)
-                  ? sum + (a.subcontractorRate || 0)
-                  : sum,
-              0,
-            ),
-          })),
-          flat ? 'FLAT_RATE' : 'PER_CLEAN',
-          undefined,
-          month => pauseMoney.byLocation.get(`${locationId}:${month}`),
-        ),
+        // Once per flat service per month, over any range (lib/cleaner-pay.ts).
+        owed: pay.owed(list.map(j => j.id)),
         visits: list.map(j => ({
           id: j.id,
           date: j.date.toISOString(),
@@ -196,7 +164,9 @@ export async function GET(
       date: j.date.toISOString(),
       clientName: j.location.client.name,
       note: j.notes,
-      amount: j.subcontractorRate || 0,
+      // As the payment counts a visit: a cancelled one is its gas fee, add-ons
+      // this cleaner did are on top (lib/payment-obligations.ts jobPay).
+      amount: jobPay({ ...j, addOnTotal: ownAddOnTotal(j) }),
       paid: j.subcontractorPaid,
     }))
 
@@ -241,8 +211,7 @@ export async function GET(
           over1099Threshold: yearTotal >= THRESHOLD_1099,
           threshold: THRESHOLD_1099,
         },
-        owedNow: accounts.reduce((sum, a) => sum + a.owed, 0)
-          + oneOffs.filter(o => !o.paid).reduce((sum, o) => sum + o.amount, 0),
+        owedNow: pay.owed(jobs.map(j => j.id)),
       },
       { headers: { 'Cache-Control': 'no-store' } },
     )

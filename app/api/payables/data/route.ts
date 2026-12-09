@@ -7,12 +7,11 @@ import { businessNow, endOfBusinessToday } from "@/lib/business-time"
 import { getBillingStartDate } from "@/lib/billing-settings"
 import { getEffectiveCadence, isJobPayable, getPayableStatusText } from "@/lib/payment-cadence"
 import type { CadenceSubcontractorInfo, CadenceScheduleInfo, CadenceJobInfo } from "@/lib/payment-cadence"
-import { buildSubcontractorPayLedger, payLedgerKey } from "@/lib/payout-calculator"
+import { payLedgerKey } from "@/lib/payout-calculator"
+import { cleanerPay, cleanerPayType } from "@/lib/cleaner-pay"
 import { applyLargePayoutHold } from "@/lib/payout-threshold"
 import { ensureOperationalDataForDateRange } from "@/lib/operational-reconciliation"
-import { flatPayGroups, settledFlatMonths } from '@/lib/pay-groups'
 import { cleanerOwedForCancellation } from '@/lib/cancellation-fee'
-import { pauseMoneyFor, pauseMonth } from '@/lib/pause-money-db'
 
 export const dynamic = 'force-dynamic'
 
@@ -100,8 +99,7 @@ function initialsOf(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
 }
 
-// Mirror buildSubcontractorPayLedger's grouping key so we can match a ledger
-// group back to its source jobs.
+// To-do's account key: pay group and month, or the one-off visit.
 const ledgerKey = payLedgerKey
 
 /**
@@ -169,21 +167,14 @@ export async function GET(request: Request) {
     // (lib/visit-billing.ts), for the cadence, the hold and "Mark client paid".
     const billing = await visitBilling(loadedUnpaidJobs)
 
-    // A split flat-paid schedule is one month of pay, and a month already paid
-    // stays paid (lib/pay-groups.ts).
-    const payGroupOf = await flatPayGroups(loadedUnpaidJobs.map((j) => j.locationId))
+    // What the visits owe the cleaners, exactly as a payment of them records
+    // it (lib/cleaner-pay.ts): pay groups, breaks, months already paid.
+    const pay = await cleanerPay(loadedUnpaidJobs)
     const unpaidJobs = loadedUnpaidJobs.map((j) => ({
       ...j,
-      payGroupId: (j.scheduleId && payGroupOf.get(j.scheduleId)) || null,
+      payGroupId: pay.payGroup(j.id),
       clientBilling: { billed: billing.invoices([j.id]).length > 0, paid: billing.clientPaid([j.id]) },
     }))
-    const settledMonths = await settledFlatMonths([...new Set(payGroupOf.values())])
-    // Breaks and pauses reduce a flat-paid cleaner's month as chosen (lib/pause-money.ts).
-    const pauseMoney = await pauseMoneyFor(
-      [...new Set(loadedUnpaidJobs.map((j) => format(j.date, 'yyyy-MM')))].map(pauseMonth),
-      { locationIds: [...new Set(loadedUnpaidJobs.map((j) => j.locationId))] },
-    )
-    const pauseReductions = pauseMoney.byPayGroup
 
     const jobsBySub = new Map<string, typeof unpaidJobs>()
     unpaidJobs.forEach((j) => {
@@ -211,18 +202,29 @@ export async function GET(request: Request) {
         const payableOf = (j: (typeof allJobs)[number]) =>
           isJobPayable(j as unknown as CadenceJobInfo, cadenceSub, scheduleFor(j.scheduleId))
 
-        const payableJobs = allJobs.filter(payableOf)
-        const ledgerAll = buildSubcontractorPayLedger(allJobs, { settledMonths, pauseReductions })
-        const ledgerSafe = buildSubcontractorPayLedger(payableJobs, { settledMonths, pauseReductions })
-        const safeByKey = new Map(ledgerSafe.groups.map((g) => [g.clientId, g.owedAmount]))
+        // One account per pay group and month, or per one-off visit. What is
+        // ready ("safe") is what a payment of the visits ready now would record.
+        const byKey = new Map<string, typeof allJobs>()
+        allJobs.forEach((j) => byKey.set(ledgerKey(j), [...(byKey.get(ledgerKey(j)) ?? []), j]))
+        const groups = [...byKey].map(([key, groupJobs]) => {
+          const first = groupJobs[0]
+          return {
+            clientId: key,
+            clientName: first.location.name ? `${first.location.client.name} — ${first.location.name}` : first.location.client.name,
+            payType: first.scheduleId && cleanerPayType(first) === 'FLAT_RATE' ? 'FLAT_RATE' : 'PER_CLEAN',
+            owedAmount: pay.owed(groupJobs.map((j) => j.id)),
+            safeAmount: pay.owed(groupJobs.filter(payableOf).map((j) => j.id)),
+            groupJobs,
+          }
+        }).sort((a, b) => b.owedAmount - a.owedAmount)
 
-        const accounts: PayableAccount[] = ledgerAll.groups
+        const accounts: PayableAccount[] = groups
           .filter((g) => g.owedAmount > 0)
           .map((g) => {
-            const safeOwed = safeByKey.get(g.clientId) || 0
+            const safeOwed = g.safeAmount
             const waitingOwed = Math.max(0, g.owedAmount - safeOwed)
             let status: AccountStatus = waitingOwed === 0 ? 'safe' : safeOwed === 0 ? 'waiting' : 'partial'
-            const groupJobs = allJobs.filter((j) => ledgerKey(j) === g.clientId)
+            const groupJobs = g.groupJobs
             const waitingJob = groupJobs.find((j) => !payableOf(j))
             const waitingCadence = waitingJob
               ? getEffectiveCadence(cadenceSub, scheduleFor(waitingJob.scheduleId))
@@ -287,8 +289,8 @@ export async function GET(request: Request) {
             }
           })
 
-        const total = ledgerAll.totalOwed
-        const safe = ledgerSafe.totalOwed
+        const total = groups.reduce((sum, g) => sum + g.owedAmount, 0)
+        const safe = groups.reduce((sum, g) => sum + g.safeAmount, 0)
         const payToday = accounts.filter((a) => a.status === 'pay-today').reduce((s, a) => s + a.safeOwed, 0)
         return {
           id: sub.id,
