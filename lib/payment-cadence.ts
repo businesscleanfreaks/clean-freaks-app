@@ -48,7 +48,6 @@ export interface CadenceJobInfo {
   id: string
   date: Date | string
   scheduleId: string | null
-  invoiced: boolean
   subcontractorPaid: boolean
   // Location/client info for exclusion check
   location: {
@@ -56,12 +55,11 @@ export interface CadenceJobInfo {
       id: string
     }
   }
-  // Invoice info for AFTER_CLIENT_PAYS
-  invoiceLineItems?: Array<{
-    invoice: {
-      status: string
-    }
-  }>
+  /**
+   * For the after-the-client-pays cadences: whether a live invoice bills this
+   * visit, and whether the client has paid it (lib/visit-billing.ts).
+   */
+  clientBilling?: { billed: boolean; paid: boolean }
 }
 
 export interface CadenceSubcontractorInfo {
@@ -106,8 +104,7 @@ export function isClientExcluded(
 }
 
 function hasPaidClientInvoice(job: CadenceJobInfo): boolean {
-  if (!job.invoiced) return false
-  return (job.invoiceLineItems || []).some(li => li.invoice.status === 'PAID')
+  return !!job.clientBilling?.paid
 }
 
 function isFastPayReady(
@@ -246,10 +243,8 @@ export function getPayableStatusText(
       return new Date(job.date) <= new Date() ? 'Ready to pay' : 'Scheduled'
 
     case 'AFTER_CLIENT_PAYS': {
-      if (!job.invoiced) return 'Awaiting invoice'
-      const lineItems = job.invoiceLineItems || []
-      const hasPaidInvoice = lineItems.some(li => li.invoice.status === 'PAID')
-      if (hasPaidInvoice) return 'Ready to pay'
+      if (!job.clientBilling?.billed) return 'Awaiting invoice'
+      if (job.clientBilling.paid) return 'Ready to pay'
       return 'Awaiting client payment'
     }
 

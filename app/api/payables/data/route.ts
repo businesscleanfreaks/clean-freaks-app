@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { withFlatMonthInvoices } from "@/lib/flat-month-invoices"
+import { visitBilling } from "@/lib/visit-billing"
 import { format } from "date-fns"
 import { prisma } from "@/lib/db"
 import { requireAuth } from "@/lib/auth"
@@ -12,7 +12,6 @@ import { applyLargePayoutHold } from "@/lib/payout-threshold"
 import { ensureOperationalDataForDateRange } from "@/lib/operational-reconciliation"
 import { flatPayGroups, settledFlatMonths } from '@/lib/pay-groups'
 import { cleanerOwedForCancellation } from '@/lib/cancellation-fee'
-import { isOpenInvoiceStatus } from '@/lib/invoice-status'
 import { pauseMoneyFor, pauseMonth } from '@/lib/pause-money-db'
 
 export const dynamic = 'force-dynamic'
@@ -146,10 +145,7 @@ export async function GET(request: Request) {
     })
     const subIds = subcontractors.map((s) => s.id)
 
-    // A flat-rate visit's month is billed by an invoice line linked to no
-    // visit: add those invoices, so "client paid" and the after-the-client-pays
-    // cadence see them (lib/flat-month-invoices.ts).
-    const loadedUnpaidJobs = await withFlatMonthInvoices(await prisma.job.findMany({
+    const loadedUnpaidJobs = await prisma.job.findMany({
       where: {
         subcontractorId: { in: subIds },
         subcontractorPaid: false,
@@ -166,10 +162,12 @@ export async function GET(request: Request) {
         location: { include: { client: true } },
         addOnServices: true,
         schedule: true,
-        invoiceLineItems: { include: { invoice: { select: { id: true, status: true } } } },
       },
       orderBy: { date: 'asc' },
-    }))
+    })
+    // Which invoices bill each visit and whether the client has paid
+    // (lib/visit-billing.ts), for the cadence, the hold and "Mark client paid".
+    const billing = await visitBilling(loadedUnpaidJobs)
 
     // A split flat-paid schedule is one month of pay, and a month already paid
     // stays paid (lib/pay-groups.ts).
@@ -177,6 +175,7 @@ export async function GET(request: Request) {
     const unpaidJobs = loadedUnpaidJobs.map((j) => ({
       ...j,
       payGroupId: (j.scheduleId && payGroupOf.get(j.scheduleId)) || null,
+      clientBilling: { billed: billing.invoices([j.id]).length > 0, paid: billing.clientPaid([j.id]) },
     }))
     const settledMonths = await settledFlatMonths([...new Set(payGroupOf.values())])
     // Breaks and pauses reduce a flat-paid cleaner's month as chosen (lib/pause-money.ts).
@@ -228,16 +227,9 @@ export async function GET(request: Request) {
             const waitingCadence = waitingJob
               ? getEffectiveCadence(cadenceSub, scheduleFor(waitingJob.scheduleId))
               : null
-            // What "Mark client paid" marks: sent invoices still owed. It used
-            // to take every invoice not yet PAID, so an unsent draft or a
-            // preview (stored VOID) was marked paid along with the real one.
-            const clientInvoiceIds = Array.from(new Set(
-              groupJobs.flatMap((job) =>
-                job.invoiceLineItems
-                  .filter((lineItem) => isOpenInvoiceStatus(lineItem.invoice.status))
-                  .map((lineItem) => lineItem.invoice.id),
-              ),
-            ))
+            // What "Mark client paid" marks: sent invoices still owed, never
+            // an unsent draft or a preview (stored VOID).
+            const clientInvoiceIds = billing.openInvoiceIds(groupJobs.map((job) => job.id))
             const canMarkClientPaid = Boolean(
               waitingJob &&
               clientInvoiceIds.length > 0 &&
@@ -250,12 +242,9 @@ export async function GET(request: Request) {
             // A large balance overrides the cadence: past the threshold the
             // business stops floating the gap and waits for the client's money.
             // Applied before fast-pay so it cannot be undercut by it.
-            // Paid means an invoice covers this work AND none of the covering
-            // invoices are outstanding. Work that was never invoiced is not
-            // paid work, so an empty list on its own does not clear the hold.
-            const coveringLineItems = groupJobs.flatMap((job) => job.invoiceLineItems)
-            const clientHasPaid =
-              coveringLineItems.length > 0 && coveringLineItems.every((lineItem) => lineItem.invoice.status === 'PAID')
+            // Paid: an invoice bills this work and every one billing it is PAID.
+            // Work never invoiced is not paid work, so it does not clear the hold.
+            const clientHasPaid = billing.clientPaid(groupJobs.map((job) => job.id))
             const largeHold = applyLargePayoutHold({ owed: g.owedAmount, clientHasPaid })
             if (largeHold.held) {
               status = 'waiting'

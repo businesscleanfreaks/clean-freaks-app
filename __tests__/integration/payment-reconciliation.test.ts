@@ -10,6 +10,7 @@ import { resetDb } from './db-helpers'
 import { ingestMessages, runMatchPass, type RawInboxMessage } from '@/lib/payment-ingest'
 import { autoConfirmHighConfidenceMatches } from '@/lib/payment-auto-confirm'
 import { isJobPayable } from '@/lib/payment-cadence'
+import { visitBilling } from '@/lib/visit-billing'
 import { POST as confirmPayment } from '@/app/api/payments/[id]/confirm/route'
 import { POST as dismissPayment } from '@/app/api/payments/[id]/dismiss/route'
 
@@ -56,12 +57,15 @@ async function jobIsPayable(jobId: string) {
   const j = await prisma.job.findUnique({
     where: { id: jobId },
     select: {
-      id: true, date: true, scheduleId: true, invoiced: true, subcontractorPaid: true,
+      id: true, date: true, scheduleId: true, subcontractorPaid: true, locationId: true,
+      schedule: { select: { clientPayType: true } },
       location: { select: { client: { select: { id: true } } } },
-      invoiceLineItems: { select: { invoice: { select: { status: true } } } },
     },
   })
-  return isJobPayable(j!, { paymentCadence: 'AFTER_CLIENT_PAYS', excludeClientIds: null }, null)
+  // As the pay screens read it (lib/visit-billing.ts).
+  const billing = await visitBilling([j!])
+  const clientBilling = { billed: billing.invoices([j!.id]).length > 0, paid: billing.clientPaid([j!.id]) }
+  return isJobPayable({ ...j!, clientBilling }, { paymentCadence: 'AFTER_CLIENT_PAYS', excludeClientIds: null }, null)
 }
 
 describe('payment reconciliation', () => {

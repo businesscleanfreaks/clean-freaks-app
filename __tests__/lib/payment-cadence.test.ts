@@ -8,10 +8,9 @@ function job(over: Record<string, any> = {}) {
     id: 'j',
     date: new Date('2026-05-10T12:00:00Z'),
     scheduleId: 's1',
-    invoiced: false,
     subcontractorPaid: false,
     location: { client: { id: 'C1' } },
-    invoiceLineItems: [] as any[],
+    clientBilling: { billed: false, paid: false },
     ...over,
   }
 }
@@ -41,8 +40,8 @@ describe('payment timing - after the client pays', () => {
   const afterClientPays = sub({ paymentCadence: 'AFTER_CLIENT_PAYS' })
 
   it('not payable until the linked invoice is actually PAID', () => {
-    const sent = job({ invoiced: true, invoiceLineItems: [{ invoice: { status: 'SENT' } }] })
-    const paid = job({ invoiced: true, invoiceLineItems: [{ invoice: { status: 'PAID' } }] })
+    const sent = job({ clientBilling: { billed: true, paid: false } })
+    const paid = job({ clientBilling: { billed: true, paid: true } })
     expect(isJobPayable(sent, afterClientPays, null, NOW)).toBe(false)
     expect(isJobPayable(paid, afterClientPays, null, NOW)).toBe(true)
   })
@@ -79,13 +78,11 @@ describe('payment timing - residential and commercial payout rules', () => {
     const commercial = sub({ paymentCadence: 'COMMERCIAL_CLIENT_PAID_OR_7TH' })
     const unpaidInvoice = job({
       date: new Date('2026-05-20T12:00:00Z'),
-      invoiced: true,
-      invoiceLineItems: [{ invoice: { status: 'SENT' } }],
+      clientBilling: { billed: true, paid: false },
     })
     const paidInvoice = job({
       date: new Date('2026-05-20T12:00:00Z'),
-      invoiced: true,
-      invoiceLineItems: [{ invoice: { status: 'PAID' } }],
+      clientBilling: { billed: true, paid: true },
     })
     expect(isJobPayable(unpaidInvoice, commercial, null, NOW)).toBe(false)
     expect(isJobPayable(paidInvoice, commercial, null, NOW)).toBe(true)
@@ -102,8 +99,7 @@ describe('payment timing - residential and commercial payout rules', () => {
     const commercial = sub({ paymentCadence: 'COMMERCIAL_CLIENT_PAID_OR_7TH' })
     const unpaid = job({
       date: new Date('2026-05-20T12:00:00Z'),
-      invoiced: true,
-      invoiceLineItems: [{ invoice: { status: 'SENT' } }],
+      clientBilling: { billed: true, paid: false },
     })
     expect(isJobPayable(unpaid, commercial, null, new Date('2026-06-05T12:00:00Z'))).toBe(true)
   })

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { withFlatMonthInvoices } from '@/lib/flat-month-invoices'
+import { visitBilling } from '@/lib/visit-billing'
 import { prisma } from '@/lib/db'
 import { getErrorMessage } from '@/lib/logger'
 import { requireAuth } from '@/lib/auth'
@@ -115,7 +115,6 @@ export async function GET(request: Request) {
               client: { select: { id: true, name: true, propertyType: true, cleanerPayType: true } },
             },
           },
-          invoiceLineItems: { select: { invoice: { select: { id: true, status: true } } } },
           // Add-ons this cleaner performed are paid on top of the clean.
           addOnServices: {
             select: { vendorId: true, subcontractorId: true, subcontractorRate: true },
@@ -173,7 +172,8 @@ export async function GET(request: Request) {
                   date: true,
                   locationId: true,
                   location: { select: { id: true, name: true, client: { select: { id: true, name: true, propertyType: true } } } },
-                  invoiceLineItems: { select: { invoice: { select: { status: true } } } },
+                  scheduleId: true,
+                  schedule: { select: { clientPayType: true } },
                 },
               },
               schedule: {
@@ -202,7 +202,7 @@ export async function GET(request: Request) {
               location: {
                 select: { id: true, name: true, client: { select: { id: true, name: true, propertyType: true } } },
               },
-              invoiceLineItems: { select: { invoice: { select: { status: true } } } },
+              scheduleId: true,
             },
           },
         },
@@ -226,9 +226,15 @@ export async function GET(request: Request) {
         },
       }),
     ])
-    // A flat-rate visit's month is billed by an invoice line linked to no
-    // visit: add those invoices, so "client paid" sees them (lib/flat-month-invoices.ts).
-    const jobs = await withFlatMonthInvoices(loadedJobs)
+    const jobs = loadedJobs
+    // Which invoices bill each visit and whether the client has paid
+    // (lib/visit-billing.ts): the cleaners' visits, the vendors' and the visits
+    // their add-ons were done on.
+    const billing = await visitBilling([
+      ...jobs,
+      ...vendors.flatMap(v => v.jobs),
+      ...vendors.flatMap(v => v.addOnServices.flatMap(a => (a.job ? [a.job] : []))),
+    ])
 
     // Receipts indexed for lookup: account-wide ones and per-clean ones.
     const accountWide = new Set<string>()
@@ -283,10 +289,8 @@ export async function GET(request: Request) {
                 : []
               : unpaid.filter(j => perClean.has(`${c.id}|${locationId}|${j.id}`)).map(j => j.id)
 
-          // Paid means an invoice covers this work AND none are outstanding.
-          const lineItems = accountJobs.flatMap(j => j.invoiceLineItems)
-          const clientHasPaid =
-            lineItems.length > 0 && lineItems.every(li => li.invoice.status === 'PAID')
+          // Paid: an invoice bills this work and every one billing it is PAID.
+          const clientHasPaid = billing.clientPaid(accountJobs.map(j => j.id))
 
           const cadence = getEffectiveCadence(
             { paymentCadence: c.paymentCadence, excludeClientIds: null, fastPay: c.fastPay },
@@ -439,7 +443,8 @@ export async function GET(request: Request) {
           paid: boolean
           locationId: string
           location: { id: string; name: string; client: { id: string; name: string; propertyType: string | null } }
-          lineItems: { invoice: { status: string } }[]
+          /** The visit the work was done on, for whether the client has paid. */
+          visitId: string | null
         }
 
         const items: Item[] = []
@@ -454,7 +459,7 @@ export async function GET(request: Request) {
             paid: j.vendorPaid,
             locationId: j.locationId,
             location: j.location,
-            lineItems: j.invoiceLineItems,
+            visitId: j.id,
           })
         }
 
@@ -475,7 +480,7 @@ export async function GET(request: Request) {
             paid: a.vendorPaid,
             locationId,
             location: loc,
-            lineItems: a.job?.invoiceLineItems ?? [],
+            visitId: a.job?.id ?? null,
           })
         }
 
@@ -497,9 +502,7 @@ export async function GET(request: Request) {
             )
             .map(i => i.id)
 
-          const lineItems = accountItems.flatMap(i => i.lineItems)
-          const clientHasPaid =
-            lineItems.length > 0 && lineItems.every(li => li.invoice.status === 'PAID')
+          const clientHasPaid = billing.clientPaid(accountItems.flatMap(i => (i.visitId ? [i.visitId] : [])))
 
           const account: CleanerAccount = {
             id: locationId,
