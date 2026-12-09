@@ -21,6 +21,7 @@ import { resetDb } from './db-helpers'
 import { GET as payablesGET } from '@/app/api/payables/data/route'
 import { POST as payPOST } from '@/app/api/subcontractors/[id]/payments/route'
 import { GET as candidatesGET } from '@/app/api/invoices/candidates/route'
+import { GET as cleanersGET } from '@/app/api/cleaners/data/route'
 
 const noon = (ymd: string) => new Date(`${ymd}T12:00:00.000Z`)
 
@@ -66,6 +67,10 @@ const pay = (cleanerId: string, jobId: string) => payPOST(
   new Request('http://test', { method: 'POST', body: JSON.stringify({ jobIds: [jobId], datePaid: '2026-12-02', confirmNoInvoice: true }) }),
   { params: { id: cleanerId } },
 )
+const cleanersPageNovember = async (cleanerId: string) => {
+  const body = await (await cleanersGET(new Request('http://test/c?period=2026-11'))).json()
+  return body.cleaners.find((c: { id: string }) => c.id === cleanerId)
+}
 const novemberCandidate = async (clientId: string) => {
   const body = await (await candidatesGET(new Request('http://test/c?start=2026-11-01&end=2026-11-30'))).json()
   return body.candidates.find((c: { clientId: string }) => c.clientId === clientId)
@@ -76,6 +81,7 @@ describe('last month stays payable and billable after the 1st', () => {
     await setStart('2026-11-01')
     const { clientId, cleanerId, jobId } = await novemberClean()
     expect(await todoTotal(cleanerId)).toBe(120)
+    expect(await cleanersPageNovember(cleanerId)).toMatchObject({ stillOwed: 120, unpaidJobs: 1 })
     expect((await novemberCandidate(clientId))?.total).toBe(200)
     const paid = await pay(cleanerId, jobId)
     const paidBody = await paid.json()
@@ -87,6 +93,8 @@ describe('last month stays payable and billable after the 1st', () => {
     await setStart('2026-12-01')
     const { clientId, cleanerId, jobId } = await novemberClean()
     expect(await todoTotal(cleanerId)).toBe(0)
+    // Not listed at all: it showed $0 owed beside "1 unpaid" and "overdue" (Dec 9, practice).
+    expect(await cleanersPageNovember(cleanerId)).toBeUndefined()
     expect(await novemberCandidate(clientId)).toBeUndefined()
     expect((await pay(cleanerId, jobId)).status).toBe(400)
   })

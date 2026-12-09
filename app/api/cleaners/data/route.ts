@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { visitBilling } from '@/lib/visit-billing'
+import { getBillingStartDate } from '@/lib/billing-settings'
 import { prisma } from '@/lib/db'
 import { getErrorMessage } from '@/lib/logger'
 import { requireAuth } from '@/lib/auth'
@@ -58,6 +59,10 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Period must look like 2026-08' }, { status: 400 })
     }
     const { start, end } = monthRange(period)
+    // Work before the app took over billing and pay was paid outside it, so it
+    // is not listed at all, as on To-do (lib/billing-settings.ts).
+    const billingStart = await getBillingStartDate()
+    const from = billingStart > start ? billingStart : start
     const now = businessNow()
     // Visits count from the start of their day, as on To-do (lib/business-time.ts).
     const dueBy = endOfBusinessToday()
@@ -80,7 +85,7 @@ export async function GET(request: Request) {
       prisma.job.findMany({
         where: {
           subcontractorId: { not: null },
-          date: { gte: start, lte: end },
+          date: { gte: from, lte: end },
           OR: [
             { status: 'COMPLETED' },
             { status: 'SCHEDULED', date: { lte: dueBy } },
@@ -186,7 +191,7 @@ export async function GET(request: Request) {
           jobs: {
             where: {
               vendorPaid: false,
-              date: { gte: start, lte: end },
+              date: { gte: from, lte: end },
               // The vendor payment route only settles one-offs, so anything on a
               // schedule must not be offered here as payable.
               scheduleId: null,
@@ -214,8 +219,8 @@ export async function GET(request: Request) {
           subcontractorId: { not: null },
           paybackAmount: { gt: 0 },
           OR: [
-            { kind: { in: ['RECURRING', 'ALLOWANCE'] } },
-            { kind: 'ADHOC', date: { gte: start, lte: end } },
+            ...(from <= end ? [{ kind: { in: ['RECURRING', 'ALLOWANCE'] } }] : []),
+            { kind: 'ADHOC', date: { gte: from, lte: end } },
           ],
         },
         select: {
@@ -443,7 +448,7 @@ export async function GET(request: Request) {
           // A schedule-linked add-on has no date of its own; fall back to when
           // it was created so it still lands in a month.
           const when = a.job?.date ?? a.createdAt
-          if (when < start || when > end) continue
+          if (when < from || when > end) continue
           items.push({
             id: a.id,
             kind: 'addon',
