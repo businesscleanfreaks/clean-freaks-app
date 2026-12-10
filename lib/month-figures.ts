@@ -127,7 +127,7 @@ export function withPauseMoney(
     if (!current && revenue === 0) return
     totals.set(clientId, {
       revenue: Math.max(0, revenue),
-      cleanerCost: Math.max(0, round((current?.cleanerCost ?? 0) - effect.cleanerReduction)),
+      cleanerCost: Math.max(0, round((current?.cleanerCost ?? 0) - effect.cleanerReduction + effect.cleanerAdded)),
       jobCount: current?.jobCount ?? 0,
     })
   })

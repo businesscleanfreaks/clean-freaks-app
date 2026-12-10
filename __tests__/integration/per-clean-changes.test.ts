@@ -98,6 +98,7 @@ describe('one clean changed on a per-clean account', () => {
     expect(inv.total).toBe(450)
     expect(inv.lineItems.filter(li => li.sourceType === 'CANCELLATION_FEE').map(li => li.price)).toEqual([50])
     expect(await toDo(usual.id)).toBe(290)
+    expect(await dashboard()).toEqual({ revenue: 450, cost: 290 })
   })
 
   it('a substitute is owed that clean and the usual cleaner is not', async () => {

@@ -12,6 +12,18 @@ import { pauseKindOf } from './pause'
 import { pauseMonthEffect, type PauseMoneyInterval } from './pause-money'
 import { flatMonthPay } from './payment-obligations'
 import { flatPayGroups } from './pay-groups'
+import { cleanerOwedForCancellation } from './cancellation-fee'
+
+function addMoney(out: PauseMoney, clientId: string, month: string, patch: Partial<ClientMonthMoney>) {
+  const k = `${clientId}:${month}`
+  const cur = out.byClient.get(k) ?? noMoney()
+  out.byClient.set(k, {
+    clientCredit: cur.clientCredit + (patch.clientCredit ?? 0),
+    cleanerReduction: cur.cleanerReduction + (patch.cleanerReduction ?? 0),
+    billedWithoutVisits: cur.billedWithoutVisits + (patch.billedWithoutVisits ?? 0),
+    cleanerAdded: cur.cleanerAdded + (patch.cleanerAdded ?? 0),
+  })
+}
 
 export interface PauseMonth {
   /** "yyyy-MM" */
@@ -20,9 +32,16 @@ export interface PauseMonth {
   end: Date
 }
 
+export interface ClientMonthMoney { clientCredit: number; cleanerReduction: number; billedWithoutVisits: number; cleanerAdded: number }
+const noMoney = (): ClientMonthMoney => ({ clientCredit: 0, cleanerReduction: 0, billedWithoutVisits: 0, cleanerAdded: 0 })
+
 export interface PauseMoney {
-  /** "<clientId>:<yyyy-MM>" → taken off the client's month and off its cleaner cost. */
-  byClient: Map<string, { clientCredit: number; cleanerReduction: number; billedWithoutVisits: number }>
+  /**
+   * "<clientId>:<yyyy-MM>" → taken off the client's month and off its cleaner
+   * cost; billed without a clean (a month a break covered whole, a
+   * cancellation fee) and paid to a cleaner without one (the fee passed on).
+   */
+  byClient: Map<string, ClientMonthMoney>
   /** "<pay group>:<yyyy-MM>" → taken off a flat-paid cleaner's month (lib/pay-groups.ts keys); substitutes' cleans included. */
   byPayGroup: Map<string, number>
   /** "<locationId>:<yyyy-MM>" → the same reductions, for screens that group pay by location. */
@@ -76,11 +95,11 @@ async function addVisitCuts(out: PauseMoney, months: readonly PauseMonth[], scop
       ...(scope.clientIds ? { location: { clientId: { in: [...scope.clientIds] } } } : {}),
       ...(scope.locationIds ? { locationId: { in: [...scope.locationIds] } } : {}),
       date: { gte: noon(first), lte: noon(last) },
-      OR: [{ schedule: { subcontractorPayType: 'FLAT_RATE' } }, { clientCredit: { gt: 0 } }],
+      OR: [{ schedule: { subcontractorPayType: 'FLAT_RATE' } }, { clientCredit: { gt: 0 } }, { status: 'CANCELLED', cancellationFee: { gt: 0 } }],
     },
     select: {
       scheduleId: true, locationId: true, date: true, status: true, subcontractorId: true, subcontractorRate: true,
-      usualCleanerCut: true, clientCredit: true,
+      usualCleanerCut: true, clientCredit: true, cancellationFee: true,
       schedule: { select: { subcontractorId: true, subcontractorPayType: true } }, location: { select: { clientId: true } },
     },
   })
@@ -90,19 +109,16 @@ async function addVisitCuts(out: PauseMoney, months: readonly PauseMonth[], scop
     !!v.subcontractorId && !!v.schedule?.subcontractorId && v.subcontractorId !== v.schedule.subcontractorId
   const cutBy = (v: Visit) => covered(v) || (flatPaid(v) && (v.usualCleanerCut ?? 0) > 0)
   const monthOf = (d: Date) => months.find(m => d >= m.start && d <= m.end)?.key
-  const addClient = (v: Visit, month: string, patch: { clientCredit?: number; cleanerReduction?: number }) => {
-    const k = `${v.location.clientId}:${month}`
-    const cur = out.byClient.get(k) ?? { clientCredit: 0, cleanerReduction: 0, billedWithoutVisits: 0 }
-    out.byClient.set(k, {
-      ...cur,
-      clientCredit: cur.clientCredit + (patch.clientCredit ?? 0),
-      cleanerReduction: cur.cleanerReduction + (patch.cleanerReduction ?? 0),
-    })
-  }
+  const addClient = (v: Visit, month: string, patch: Partial<ClientMonthMoney>) => addMoney(out, v.location.clientId, month, patch)
 
   for (const v of visits) {
     const month = monthOf(v.date)
-    if (month && (v.clientCredit ?? 0) > 0) addClient(v, month, { clientCredit: v.clientCredit! })
+    if (!month) continue
+    if ((v.clientCredit ?? 0) > 0) addClient(v, month, { clientCredit: v.clientCredit! })
+    // A cancellation fee is billed on the invoice and passed to the cleaner
+    // (lib/cancellation-fee.ts); the month's figures count both.
+    const fee = v.status === 'CANCELLED' ? v.cancellationFee ?? 0 : 0
+    if (fee > 0) addClient(v, month, { billedWithoutVisits: fee, cleanerAdded: cleanerOwedForCancellation(fee) })
   }
 
   const cutVisits = visits.filter(cutBy)
@@ -161,15 +177,7 @@ async function breakMoneyFor(months: readonly PauseMonth[], scope: Scope): Promi
 
   type Row = (typeof schedules)[number]
   const asInterval = (s: Row): PauseMoneyInterval => ({ ...s })
-  const addClient = (clientId: string, month: string, patch: Partial<{ clientCredit: number; cleanerReduction: number; billedWithoutVisits: number }>) => {
-    const k = `${clientId}:${month}`
-    const cur = out.byClient.get(k) ?? { clientCredit: 0, cleanerReduction: 0, billedWithoutVisits: 0 }
-    out.byClient.set(k, {
-      clientCredit: cur.clientCredit + (patch.clientCredit ?? 0),
-      cleanerReduction: cur.cleanerReduction + (patch.cleanerReduction ?? 0),
-      billedWithoutVisits: cur.billedWithoutVisits + (patch.billedWithoutVisits ?? 0),
-    })
-  }
+  const addClient = (clientId: string, month: string, patch: Partial<ClientMonthMoney>) => addMoney(out, clientId, month, patch)
 
   for (const locationId of locationIds) {
     const here = schedules.filter(s => s.locationId === locationId)
