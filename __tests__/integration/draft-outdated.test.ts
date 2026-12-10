@@ -138,6 +138,27 @@ describe('a month-end invoice prepared early', () => {
     expect(outdated(await draftRow(client.id, draft.id))[0]).toMatch(/\$500\.00.*\$580\.00/)
   })
 
+  it('is not flagged because another location of the client is not drafted yet', async () => {
+    const { client } = await seed('FLAT_RATE')
+    const other = await prisma.location.create({ data: { clientId: client.id, name: 'Annex', address: '2 Main St' } })
+    const cleaner = await prisma.subcontractor.create({ data: { name: 'Second' } })
+    const schedule = await prisma.schedule.create({
+      data: {
+        locationId: other.id, subcontractorId: cleaner.id, frequency: 'WEEKLY', daysOfWeek: JSON.stringify([day(2).getUTCDay()]),
+        timeType: 'SPECIFIC', startTime: '09:00', defaultClientRate: 1000, defaultSubcontractorRate: 700,
+        clientPayType: 'FLAT_RATE', subcontractorPayType: 'FLAT_RATE', startDate: day(1),
+      },
+    })
+    await regenerateJobsForSchedule(schedule.id, { effectiveDate: schedule.startDate, rebuildDraftInvoicedJobs: true })
+    await ensureOperationalDataForDateRange({ startDate: day(1), endDate: day(30), surface: 'calendar', force: true })
+    const rows = (await candidates(client.id)).filter(c => c.status === 'READY' || c.status === 'NEEDS_ATTENTION')
+    expect(rows).toHaveLength(2)
+
+    const draft = await prepareDraft(client.id)
+    const row = await draftRow(client.id, draft.id)
+    expect(outdated(row)).toEqual([])
+  })
+
   it('is flagged when a review credit is added after it', async () => {
     const { client } = await seed('FLAT_RATE')
     const draft = await prepareDraft(client.id)

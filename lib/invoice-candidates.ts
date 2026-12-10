@@ -20,6 +20,7 @@ import { consumableLinesFor, type ConsumableKind } from '@/lib/consumables'
 import { flatBillingGroups, groupOverlapsPeriod, intervalForPeriod, midMonthPriceChange } from '@/lib/flat-rate-groups'
 import { recurringLineDescription, type CoverageKind } from '@/lib/invoice-coverage'
 import { roundCurrency } from '@/lib/pause-credit'
+import { invoiceCandidateKey } from '@/lib/invoice-candidate-key'
 
 function jobMatchesScheduleDay(job: {
   date: Date
@@ -1000,19 +1001,34 @@ function clientCandidates(data: PeriodData, dates: PeriodDates, clientId: string
     }
 
     if (!existingInvoiceId && shouldSplitFlatRateByLocation) {
+      // Every line lands on exactly one of the location invoices (week 3 item
+      // 4). Each used to keep only its own service's visits, so supplies, a
+      // skip credit or fee (a cancelled visit) and a one-off clean were on
+      // neither. A visit's line goes with its service, else its location;
+      // anything tied to no visit rides on the first invoice.
+      const groupIds = flatRateScheduleItems.map(item => item.billingGroupId!)
+      const groupOfSchedule = (id: string | null | undefined) => {
+        const group = id ? flatBillingGroupByScheduleId.get(id) ?? id : null
+        return group && groupIds.includes(group) ? group : null
+      }
+      const groupOfJob = (jobId: string) => {
+        const job = jobs.find(j => j.id === jobId)
+        if (!job) return null
+        return groupOfSchedule(job.scheduleId)
+          ?? flatRateScheduleItems.find(item => item.locationId === job.locationId)?.billingGroupId
+          ?? null
+      }
+      const groupOfLine = (item: CandidateLineItem) =>
+        (item.billingGroupId && groupIds.includes(item.billingGroupId) ? item.billingGroupId : null)
+        ?? (item.jobId ? groupOfJob(item.jobId) : null)
+        ?? groupOfSchedule(item.scheduleId)
+        ?? groupIds[0]
       flatRateScheduleItems.forEach((scheduleItem) => {
         const locationId = scheduleItem.locationId!
         const scheduleId = scheduleItem.scheduleId!
         const billingGroupId = scheduleItem.billingGroupId!
-        const scheduleJobs = uninvoicedJobs.filter((job) => (
-          !!job.scheduleId
-          && (flatBillingGroupByScheduleId.get(job.scheduleId) ?? job.scheduleId) === billingGroupId
-        ))
-        const scheduleJobIds = new Set(scheduleJobs.map(job => job.id))
-        const scopedLineItems = lineItems.filter(item =>
-          item.billingGroupId === billingGroupId ||
-          (item.jobId ? scheduleJobIds.has(item.jobId) : false)
-        )
+        const scheduleJobs = uninvoicedJobs.filter((job) => (groupOfJob(job.id) ?? groupIds[0]) === billingGroupId)
+        const scopedLineItems = lineItems.filter(item => groupOfLine(item) === billingGroupId)
         const scopedExceptions = dedupedExceptions.filter(exception =>
           !exception.locationId || exception.locationId === locationId
         )
@@ -1154,7 +1170,7 @@ async function outdatedDrafts(data: PeriodData, dates: PeriodDates, monthKey: st
   if (drafted.length === 0) return out
   const credits = await prisma.invoiceAdjustment.findMany({
     where: { period: monthKey, clientId: { in: drafted.map(d => d.clientId) } },
-    select: { clientId: true, amount: true },
+    select: { candidateId: true, amount: true },
   })
   for (const { clientId, draft } of drafted) {
     const jobs = data.jobsByClient.get(clientId) ?? []
@@ -1169,9 +1185,24 @@ async function outdatedDrafts(data: PeriodData, dates: PeriodDates, monthKey: st
     const withoutDraft = { ...data, invoicesByClient: new Map(data.invoicesByClient).set(clientId, []) }
     const fresh = clientCandidates(withoutDraft, dates, clientId, freed).candidates
       .filter(c => c.status === 'READY' || c.status === 'NEEDS_ATTENTION')
+    // The month's invoice for the same locations as the draft: a client whose
+    // locations bill separately (Dordick) has one per price, and a draft of
+    // one is not out of date because the other is not drafted yet.
+    const locationOf = new Map(jobs.map(job => [job.id, job.locationId]))
+    // From the lines as well as the visits: a flat month's line carries its
+    // location, while its visits stay marked billed by the draft.
+    const keyOf = (c: Candidate) => invoiceCandidateKey(monthKey, [
+      ...c.lineItems.map(li => li.locationId ?? (li.jobId ? locationOf.get(li.jobId) : undefined) ?? ''),
+      ...c.jobIds.map(id => locationOf.get(id) ?? ''),
+    ])
+    const same = draft.candidateKey
+      ? fresh.filter(c => keyOf(c) === draft.candidateKey)
+      : fresh.length === 1 ? fresh : []
+    if (same.length === 0) continue
+    const sameIds = new Set(same.map(c => c.candidateId))
     const currentTotal = Math.round((
-      fresh.reduce((sum, c) => sum + c.total, 0) +
-      credits.filter(c => c.clientId === clientId).reduce((sum, c) => sum + c.amount, 0)
+      same.reduce((sum, c) => sum + c.total, 0) +
+      credits.filter(c => sameIds.has(c.candidateId)).reduce((sum, c) => sum + c.amount, 0)
     ) * 100) / 100
     if (Math.abs(currentTotal - draft.totalAmount) > 0.005) out.set(draft.id, { draftTotal: draft.totalAmount, currentTotal })
   }
