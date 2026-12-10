@@ -84,6 +84,7 @@ export function buildRowMenu(
     onCancelSchedule: () => void
     onMarkExternallyBilled: () => void
     onUndoExternallyBilled: () => void
+    onMarkBilledPortal: () => void
   },
 ): OverflowItem[] {
   const history: OverflowItem = {
@@ -116,6 +117,11 @@ export function buildRowMenu(
   }
   if (row.ledgerStatus === "To send") {
     return [
+      {
+        label: "Billed through their portal",
+        sub: "Counts as sent without emailing, so it shows as owed and payments can be recorded",
+        onSelect: actions.onMarkBilledPortal,
+      },
       {
         label: "Already billed outside the app",
         sub: "You invoiced this by hand, keeps the record, stops the reminder",

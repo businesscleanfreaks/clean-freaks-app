@@ -7,6 +7,7 @@ import useSWR from "swr"
 import { ChevronLeft, ChevronRight, Plus, Loader2, SlidersHorizontal, Play, Check, Zap, Search } from "lucide-react"
 import { formatCurrency } from "@/lib/utils"
 import { showSuccess, showError, showUndoToast } from "@/lib/toast"
+import { useConfirm } from "@/hooks/use-confirm"
 import { LedgerHeader } from "./ledger-header"
 import { isPendingRow, mergeCandidates, type CandidateSource } from "@/lib/ledger-candidates"
 import {
@@ -131,6 +132,7 @@ export function InvoicesOverview() {
   const [matchOpen, setMatchOpen] = useState(false)
   const [scheduleOpen, setScheduleOpen] = useState(false)
 
+  const { confirm, ConfirmDialog } = useConfirm()
   const { data, isLoading, mutate } = useSWR<LedgerResponse>(
     `/api/invoices/overview?period=${period}`,
     fetcher,
@@ -250,6 +252,50 @@ export function InvoicesOverview() {
       showError(e instanceof Error ? e.message : "Could not update clearing")
     }
   }
+  /**
+   * A portal client (week 3 item 10): the invoice was uploaded to their own
+   * portal, so it is sent without an email. It counts as owed from then on,
+   * and payments can be recorded against it. The same "no longer matches the
+   * month" check as sending runs first.
+   */
+  const markBilledPortal = async (row: LedgerRow) => {
+    try {
+      const post = (confirmMismatch: boolean) => fetch(`/api/invoices/${row.id}/mark-sent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmMismatch }),
+      })
+      let res = await post(false)
+      if (res.status === 409) {
+        const data = await res.json().catch(() => null)
+        if (data?.code !== "INVOICE_MISMATCH") throw new Error(data?.error || "Could not mark it sent")
+        const proceed = await confirm({
+          title: "This invoice no longer matches the month",
+          description: `${(data.findings ?? []).map((f: { message: string }) => f.message).join("\n")}\n\nMark it billed anyway?`,
+          confirmText: "Mark billed anyway",
+          cancelText: "Cancel",
+        })
+        if (!proceed) return
+        res = await post(true)
+      }
+      if (!res.ok) {
+        const err = await res.json().catch(() => null)
+        throw new Error(err?.error || "Could not mark it sent")
+      }
+      showUndoToast("Marked as billed through their portal", async () => {
+        await fetch(`/api/invoices/${row.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "DRAFT" }),
+        }).catch(() => null)
+        mutate()
+      })
+      mutate()
+    } catch (e) {
+      showError(e instanceof Error ? e.message : "Could not mark it sent")
+    }
+  }
+
   /**
    * Record that this month was invoiced by hand outside the app. Keeps the
    * invoice as the record of what was billed and takes it out of the queue,
@@ -634,6 +680,7 @@ export function InvoicesOverview() {
                       onCancelSchedule: () => router.push(`/invoices/${row.id}`),
                       onMarkExternallyBilled: () => setExternallyBilled(row, true),
                       onUndoExternallyBilled: () => setExternallyBilled(row, false),
+                      onMarkBilledPortal: () => markBilledPortal(row),
                     })}
                   />
                 </div>
@@ -692,6 +739,7 @@ export function InvoicesOverview() {
           </button>
         </div>
       )}
+      <ConfirmDialog />
     </div>
   )
 }
