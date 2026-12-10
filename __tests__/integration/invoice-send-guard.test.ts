@@ -6,10 +6,10 @@ vi.mock('@/lib/auth', () => ({
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }))
 
 /** A fake transport. No mail leaves this test, and every send is recorded. */
-const sent: Array<{ to: string[] }> = []
+const sent: Array<{ to: string[]; attachments?: Array<{ filename: string; content?: Buffer }> }> = []
 vi.mock('@/lib/email', () => ({
-  sendEmail: vi.fn(async (args: { to: string[] }) => {
-    sent.push({ to: args.to })
+  sendEmail: vi.fn(async (args: { to: string[]; attachments?: Array<{ filename: string; content?: Buffer }> }) => {
+    sent.push({ to: args.to, attachments: args.attachments })
     return { success: true, messageId: `<msg-${sent.length}@test>` }
   }),
 }))
@@ -137,6 +137,23 @@ describe('emailing an invoice that has already gone', () => {
 })
 
 describe('emailing an invoice that is ready', () => {
+  it('attaches the invoice PDF, as Josh sends his (week 3); a PDF that fails does not stop it', async () => {
+    const pdf = Buffer.from('%PDF-1.4 test')
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      expect(url).toMatch(/\/api\/invoices\/[^/]+\/generate-pdf\?token=/)
+      return new Response(pdf, { status: 200, headers: { 'Content-Type': 'application/pdf' } })
+    }))
+    const invoice = await invoiceWith('DRAFT')
+    expect((await send(invoice.id)).status).toBe(200)
+    expect(sent[0].attachments).toEqual([{ filename: `Invoice ${invoice.invoiceNumber}.pdf`, content: pdf }])
+
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('down', { status: 500 })))
+    const second = await invoiceWith('DRAFT')
+    expect((await send(second.id)).status).toBe(200)
+    expect(sent[1].attachments).toBeUndefined()
+    vi.unstubAllGlobals()
+  })
+
   it('sends a draft', async () => {
     const invoice = await invoiceWith('DRAFT')
     const res = await send(invoice.id)

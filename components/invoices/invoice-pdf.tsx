@@ -4,7 +4,7 @@ import { InvoiceWithRelations } from '@/types'
 import path from 'path'
 import { existsSync } from 'fs'
 import { logger } from '@/lib/logger'
-import { buildInvoiceDocument } from '@/lib/invoice-document'
+import { buildInvoiceDocument, DEFAULT_BUSINESS_PHONE } from '@/lib/invoice-document'
 import { buildPaymentBlock, printsNoPaymentSection } from '@/lib/invoice-payment-block'
 import { DEFAULT_CLIENT_PAY_METHOD, type InvoiceFooterTemplates } from '@/lib/billing-sections'
 
@@ -373,7 +373,7 @@ const BUSINESS_FALLBACK = {
   businessName: 'The Clean Freaks',
   legalName: 'Shiloh Pro Cleaning Services',
   email: 'admin@thecleanfreaks.co',
-  phone: '(323) 746-0324',
+  phone: DEFAULT_BUSINESS_PHONE,
   paymentEmail: 'admin@thecleanfreaks.co',
 }
 
@@ -457,7 +457,8 @@ export function InvoicePDF({ invoice, logoSettings, business, footerNote, payMet
     clientName: invoice.client.name,
     clientAddress: [clientAddress.address, clientAddress.city].filter(Boolean).join(', '),
     invoiceNumber: invoice.invoiceNumber,
-    issuedDate: invoice.dateCreated,
+    // Dated the end of what it bills, as Josh's are: the month's last day, or the visit's day.
+    issuedDate: invoice.billingPeriodEnd ?? invoice.dateCreated,
     dueDate: invoice.dateDue,
     billingType: invoice.client.billingType,
     lineItems: invoice.lineItems,

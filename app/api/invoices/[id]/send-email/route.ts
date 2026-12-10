@@ -143,6 +143,12 @@ export async function POST(
     const token = generateInvoiceToken(invoice.id)
     const baseUrl = getBaseUrl()
     const publicInvoiceUrl = `${baseUrl}/view-invoice/${token}`
+    // The PDF goes with the email, as Josh's own invoices do; the link stays
+    // too. A PDF that can't be fetched never stops the invoice going out.
+    const attachments = await invoicePdfAttachment(
+      `${baseUrl}/api/invoices/${invoice.id}/generate-pdf?token=${encodeURIComponent(token)}`,
+      invoice.invoiceNumber,
+    )
 
     // Update invoice showPaymentOptions if provided
     const finalShowPaymentOptions = showPaymentOptions !== undefined ? showPaymentOptions : (invoice.showPaymentOptions ?? true)
@@ -174,6 +180,7 @@ export async function POST(
         result = await sendTestEmail({
           subject,
           html: emailHtml,
+          attachments,
           wouldGoTo: { to: toRecipients, cc: ccRecipients },
         })
       } catch {
@@ -203,6 +210,7 @@ export async function POST(
         subject,
         html: emailHtml,
         cc: ccRecipients.length > 0 ? ccRecipients : undefined,
+        attachments,
       })
     }
 
@@ -260,5 +268,20 @@ export async function POST(
       { error: `Email was not sent. Invoice remains a draft. ${message}` },
       { status: 500 }
     )
+  }
+}
+
+/** The invoice PDF as an email attachment, or nothing if it can't be fetched. */
+async function invoicePdfAttachment(url: string, invoiceNumber: string) {
+  try {
+    const res = await fetch(url)
+    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('pdf')) {
+      logger.warn('[EMAIL] Invoice PDF not attached', { status: res.status })
+      return undefined
+    }
+    return [{ filename: `Invoice ${invoiceNumber}.pdf`, content: Buffer.from(await res.arrayBuffer()) }]
+  } catch (error) {
+    logger.warn('[EMAIL] Invoice PDF not attached', error)
+    return undefined
   }
 }

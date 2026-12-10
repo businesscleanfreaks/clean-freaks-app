@@ -27,6 +27,9 @@
 import { groupInvoiceLineItems, type RawInvoiceLineItem } from "./invoice-grouping"
 import { formatDateOnly } from "./date-only"
 
+/** The business phone on Josh's own invoices; Settings > Business profile overrides it. */
+export const DEFAULT_BUSINESS_PHONE = "(323) 892-5326"
+
 export interface DocumentRow {
   description: string
   /** Blank on a flat-rate row: the month is not sold by the visit. */

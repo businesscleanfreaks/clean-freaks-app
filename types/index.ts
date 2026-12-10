@@ -114,6 +114,8 @@ export interface Invoice {
   invoiceNumber: string
   clientId: string
   dateCreated: Date
+  /** Last day of what the invoice bills (a month, or one visit); its invoice date. */
+  billingPeriodEnd?: Date | string | null
   dateDue: Date | null
   totalAmount: number
   status: 'DRAFT' | 'SENT' | 'PAID'

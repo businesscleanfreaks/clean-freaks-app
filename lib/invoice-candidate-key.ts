@@ -43,6 +43,15 @@ export function invoiceCandidateKey(period: string, locationIds: string[]): stri
  * Noon also keeps overlap comparisons safe against period bounds computed in
  * some other zone: it is twelve hours from either edge of the day.
  */
+/**
+ * The date an invoice for this period carries, as Josh dates his: the last
+ * day of the month it bills, or the visit's day for one invoiced after each
+ * clean. `fallback` when there is no period.
+ */
+export function invoiceDateFor(period: string | null | undefined, fallback: Date): Date {
+  return (period && periodRange(period)?.end) || fallback
+}
+
 export function periodRange(period: string): { start: Date; end: Date } | null {
   // One visit's day, for a client invoiced after each clean.
   if (/^\d{4}-\d{2}-\d{2}$/.test(period)) {

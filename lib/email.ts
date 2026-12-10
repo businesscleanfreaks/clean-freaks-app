@@ -20,6 +20,8 @@ export interface EmailOptions {
     filename: string
     path?: string
     href?: string
+    /** The file itself, e.g. an invoice PDF already fetched. */
+    content?: Buffer
   }[]
   /** Message-ID being replied to, so the mail lands in the same thread. */
   inReplyTo?: string
@@ -134,7 +136,9 @@ async function sendViaResend(options: EmailOptions, config: EmailConfig): Promis
     ? await Promise.all(
         options.attachments.map(async (a) => {
           let content = ''
-          if (a.href) {
+          if (a.content) {
+            content = a.content.toString('base64')
+          } else if (a.href) {
             const r = await fetch(a.href)
             content = Buffer.from(await r.arrayBuffer()).toString('base64')
           } else if (a.path) {

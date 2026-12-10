@@ -113,6 +113,13 @@ describe('invoices after each clean', () => {
     expect(await prisma.invoice.count({ where: { clientId, status: { not: 'VOID' } } })).toBe(2)
   })
 
+  it("the due date counts from the invoice's own date, the visit, not the day it was made (item 7)", async () => {
+    const { clientId } = await seed()
+    await prisma.client.update({ where: { id: clientId }, data: { paymentTerms: 'NET_15' } })
+    const first = await invoice((await november(clientId))[0]) // made Nov 20, for Nov 4
+    expect(first.dateDue?.toISOString().slice(0, 10)).toBe('2026-11-19')
+  })
+
   it('the Dashboard counts the towels on every visit, as the invoices do', async () => {
     const { clientId } = await seed()
     await november(clientId) // brings the visits up to date, as opening the review does

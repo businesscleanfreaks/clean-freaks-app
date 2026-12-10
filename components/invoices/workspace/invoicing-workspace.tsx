@@ -12,7 +12,8 @@ import { NewInvoicePanel } from "../new-invoice-panel"
 import { billableCleanCount, countCleans } from "@/lib/schedule-check"
 import { DEFAULT_CLIENT_PAY_METHOD, type InvoiceFooterTemplates } from "@/lib/billing-sections"
 import { buildPaymentBlock } from "@/lib/invoice-payment-block"
-import { buildInvoiceDocument } from "@/lib/invoice-document"
+import { buildInvoiceDocument, DEFAULT_BUSINESS_PHONE } from "@/lib/invoice-document"
+import { invoiceDateFor } from "@/lib/invoice-candidate-key"
 import { TemplatesModal } from "./templates-modal"
 import {
   useWorkspace, formatMonthLabel, shiftMonth, shortReason,
@@ -1219,12 +1220,13 @@ function InvoicePreview({ inv, month, bare = false }: {
   // receives", which is only true while the two say the same thing.
   const doc = useMemo(() => buildInvoiceDocument({
     businessName: "The Clean Freaks",
-    businessPhone: "(323) 746-0324",
+    businessPhone: DEFAULT_BUSINESS_PHONE,
     clientName: inv.clientName,
     clientAddress: address,
     invoiceNumber: inv.existingInvoiceNumber ?? null,
-    issuedDate: new Date(y, m - 1, 1),
-    dueDate: new Date(y, m - 1, 10),
+    // Dated as the PDF is: the end of what it bills.
+    issuedDate: invoiceDateFor(inv.period ?? month, new Date(y, m - 1, 1)),
+    dueDate: resolveDueDate(client?.paymentTerms, invoiceDateFor(inv.period ?? month, new Date(y, m - 1, 1)), null),
     billingType: inv.billingType,
     lineItems: (Array.isArray(inv.lineItems) ? inv.lineItems : []).map((li, i) => ({
       id: String(i),

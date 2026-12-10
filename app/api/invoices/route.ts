@@ -8,7 +8,7 @@ import { requireAuth } from '@/lib/auth'
 import { handleApiError } from '@/lib/api-error-handler'
 import { getInvoiceDefaults, resolveDueDate } from '@/lib/invoice-defaults'
 import { sendBlockedReason } from '@/lib/invoice-adjustments'
-import { invoiceCandidateKey, periodRange } from '@/lib/invoice-candidate-key'
+import { invoiceCandidateKey, invoiceDateFor, periodRange } from '@/lib/invoice-candidate-key'
 import { isValidPeriod as isValidAdjPeriod } from '@/lib/invoice-overview'
 import { invoiceCoverage } from '@/lib/invoice-coverage'
 import { roundCurrency } from '@/lib/pause-credit'
@@ -305,7 +305,8 @@ export async function POST(request: Request) {
     let resolvedDateDue: Date | null = dateDue ? new Date(dateDue + 'T12:00:00') : null
     if (!resolvedDateDue) {
       const invoiceDefaults = await getInvoiceDefaults()
-      resolvedDateDue = resolveDueDate(client, new Date(), invoiceDefaults)
+      // From the invoice's own date (the end of what it bills), not the day it was made.
+      resolvedDateDue = resolveDueDate(client, adjustmentPeriod ? invoiceDateFor(adjustmentPeriod, new Date()) : new Date(), invoiceDefaults)
     }
 
     // Identify which candidate this invoice is, so a retry recognises itself.

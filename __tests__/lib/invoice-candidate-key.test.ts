@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { invoiceCandidateKey, periodFromWorkDates, periodRange } from "@/lib/invoice-candidate-key"
+import { invoiceCandidateKey, invoiceDateFor, periodFromWorkDates, periodRange } from "@/lib/invoice-candidate-key"
 
 describe("invoiceCandidateKey", () => {
   it("is stable regardless of the order the jobs came back in", () => {
@@ -97,5 +97,20 @@ describe("periodFromWorkDates", () => {
 
   it("ignores dates that will not parse rather than guessing", () => {
     expect(periodFromWorkDates(["not-a-date", new Date(Date.UTC(2026, 7, 5, 12))])).toBe("2026-08")
+  })
+})
+
+describe("invoiceDateFor (week 3: dated as Josh dates his invoices)", () => {
+  const fallback = new Date("2026-12-10T12:00:00.000Z")
+  it("a month's invoice is dated its last day", () => {
+    expect(invoiceDateFor("2026-09", fallback).toISOString().slice(0, 10)).toBe("2026-09-30")
+    expect(invoiceDateFor("2026-02", fallback).toISOString().slice(0, 10)).toBe("2026-02-28")
+  })
+  it("an invoice after each clean is dated the visit", () => {
+    expect(invoiceDateFor("2026-09-10", fallback).toISOString().slice(0, 10)).toBe("2026-09-10")
+  })
+  it("no period, the fallback", () => {
+    expect(invoiceDateFor(null, fallback)).toBe(fallback)
+    expect(invoiceDateFor("not a period", fallback)).toBe(fallback)
   })
 })
