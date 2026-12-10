@@ -75,7 +75,7 @@ export interface CandidateLineItem {
 }
 
 export interface CandidateException {
-  type: 'SKIPPED' | 'RESCHEDULED' | 'ONE_TIME_ADD_ON' | 'MISSING_EMAIL' | 'PRICE_CHANGE' | 'ONE_OFF_JOB' | 'EXTRA_CLEAN'
+  type: 'SKIPPED' | 'RESCHEDULED' | 'ONE_TIME_ADD_ON' | 'MISSING_EMAIL' | 'PRICE_CHANGE' | 'ONE_OFF_JOB' | 'EXTRA_CLEAN' | 'DRAFT_OUTDATED'
   message: string
   scheduleId?: string | null
   locationId?: string
@@ -90,6 +90,8 @@ export interface Candidate {
   scheduleSummary: string
   lineItems: CandidateLineItem[]
   exceptions: CandidateException[]
+  /** A draft prepared early whose month now comes to a different total (week 3 item 8). */
+  draftOutdated?: DraftOutdated
   total: number
   existingInvoiceId?: string
   existingInvoiceNumber?: string
@@ -1126,6 +1128,56 @@ function clientCandidates(data: PeriodData, dates: PeriodDates, clientId: string
 }
 
 /** The invoice candidates for a period, as GET /api/invoices/candidates returns them. */
+export interface DraftOutdated { draftTotal: number; currentTotal: number }
+
+const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+export const draftOutdatedMessage = (o: DraftOutdated) =>
+  `This draft was prepared at ${money(o.draftTotal)}; the month now comes to ${money(o.currentTotal)}. Delete the draft and prepare it again before sending.`
+
+/**
+ * Drafts prepared early that no longer match their month (week 3 item 8).
+ *
+ * Some changes reach an unsent draft on their own (a visit's price, a
+ * cancelled clean, a new add-on); others cannot (a new one-off clean, a skip
+ * credit, a break, a cancellation fee, a review credit added later). So each
+ * client month with one draft, and nothing sent or paid, is built again as if
+ * the draft did not exist, review credits included; a different total flags it.
+ * In memory, from the data already loaded, plus one query for the credits.
+ */
+async function outdatedDrafts(data: PeriodData, dates: PeriodDates, monthKey: string): Promise<Map<string, DraftOutdated>> {
+  const out = new Map<string, DraftOutdated>()
+  const drafted = [...data.invoicesByClient].flatMap(([clientId, invoices]) => {
+    const drafts = invoices.filter(i => i.status === 'DRAFT' && i.billingPeriodStart)
+    return drafts.length === 1 && invoices.length === 1 && data.jobsByClient.has(clientId)
+      ? [{ clientId, draft: drafts[0] }] : []
+  })
+  if (drafted.length === 0) return out
+  const credits = await prisma.invoiceAdjustment.findMany({
+    where: { period: monthKey, clientId: { in: drafted.map(d => d.clientId) } },
+    select: { clientId: true, amount: true },
+  })
+  for (const { clientId, draft } of drafted) {
+    const jobs = data.jobsByClient.get(clientId) ?? []
+    // One invoice per visit is not a month's draft.
+    if (jobs[0]?.location.client.invoiceFrequency === 'AFTER_EACH_CLEAN') continue
+    const freed = jobs.map(job => {
+      const kept = job.invoiceLineItems.filter(line => line.invoice.id !== draft.id)
+      return kept.length === job.invoiceLineItems.length
+        ? job
+        : { ...job, invoiceLineItems: kept, invoiced: kept.some(line => line.invoice.status !== 'VOID') }
+    })
+    const withoutDraft = { ...data, invoicesByClient: new Map(data.invoicesByClient).set(clientId, []) }
+    const fresh = clientCandidates(withoutDraft, dates, clientId, freed).candidates
+      .filter(c => c.status === 'READY' || c.status === 'NEEDS_ATTENTION')
+    const currentTotal = Math.round((
+      fresh.reduce((sum, c) => sum + c.total, 0) +
+      credits.filter(c => c.clientId === clientId).reduce((sum, c) => sum + c.amount, 0)
+    ) * 100) / 100
+    if (Math.abs(currentTotal - draft.totalAmount) > 0.005) out.set(draft.id, { draftTotal: draft.totalAmount, currentTotal })
+  }
+  return out
+}
+
 export async function invoiceCandidates({ startParam, endParam, periodStart, periodEnd }: {
   startParam: string
   endParam: string
@@ -1231,6 +1283,18 @@ export async function invoiceCandidates({ startParam, endParam, periodStart, per
     const months = new Set<string>()
     olderJobs.forEach(j => months.add(format(j.date, 'yyyy-MM')))
     olderMonths = Array.from(months)
+  }
+
+  // A draft prepared early that its month no longer matches says so.
+  const monthKey = startParam.slice(0, 7) === endParam.slice(0, 7) ? startParam.slice(0, 7) : null
+  if (monthKey) {
+    const outdated = await outdatedDrafts(data, dates, monthKey)
+    for (const c of candidates) {
+      const o = c.status === 'DRAFT_EXISTS' && c.existingInvoiceId ? outdated.get(c.existingInvoiceId) : undefined
+      if (!o) continue
+      c.draftOutdated = o
+      c.exceptions = [...c.exceptions, { type: 'DRAFT_OUTDATED', message: draftOutdatedMessage(o) }]
+    }
   }
 
   // Sort candidates: NEEDS_ATTENTION first, then READY, then DRAFT_EXISTS, SENT, PAID

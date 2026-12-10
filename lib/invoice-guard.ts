@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/db'
+import { draftOutdatedMessage, invoiceCandidates } from '@/lib/invoice-candidates'
 
 export type GuardCleanStatus = string // 'SCHEDULED' | 'COMPLETED' | 'CANCELLED'
 
@@ -17,7 +18,7 @@ export interface InvoiceGuardInput {
   periodJobs: GuardPeriodJob[]
 }
 
-export type InvoiceGuardCode = 'BILLED_BUT_CANCELLED' | 'MISSING_CLEAN'
+export type InvoiceGuardCode = 'BILLED_BUT_CANCELLED' | 'MISSING_CLEAN' | 'DRAFT_OUTDATED'
 
 export interface InvoiceGuardFinding {
   code: InvoiceGuardCode
@@ -76,6 +77,7 @@ export async function evaluateInvoiceForSend(invoiceId: string): Promise<Invoice
     select: {
       id: true,
       clientId: true,
+      status: true,
       billingPeriodStart: true,
       billingPeriodEnd: true,
       client: { select: { billingType: true } },
@@ -132,8 +134,31 @@ export async function evaluateInvoiceForSend(invoiceId: string): Promise<Invoice
     hasCancellationFee: (job.cancellationFee ?? 0) > 0,
   }))
 
-  return checkInvoiceAgainstSchedule({
+  const result = checkInvoiceAgainstSchedule({
     billingType: invoice.client.billingType === 'FLAT_RATE' ? 'FLAT_RATE' : 'PER_CLEAN',
     periodJobs,
   })
+  const outdated = invoice.status === 'DRAFT' ? await draftOutdatedFinding(invoice.id, periodStart, periodEnd) : null
+  return outdated ? { matches: false, findings: [...result.findings, outdated] } : result
+}
+
+/**
+ * A draft prepared early whose month now comes to a different total (week 3
+ * item 8), as the invoice review flags it: the month is built the same way.
+ */
+async function draftOutdatedFinding(invoiceId: string, start: Date, end: Date): Promise<InvoiceGuardFinding | null> {
+  const mid = new Date((start.getTime() + end.getTime()) / 2)
+  const y = mid.getUTCFullYear()
+  const m = mid.getUTCMonth()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const startParam = `${y}-${pad(m + 1)}-01`
+  const endParam = `${y}-${pad(m + 1)}-${pad(new Date(Date.UTC(y, m + 1, 0)).getUTCDate())}`
+  const { candidates } = await invoiceCandidates({
+    startParam,
+    endParam,
+    periodStart: new Date(`${startParam}T00:00:00`),
+    periodEnd: new Date(`${endParam}T23:59:59.999`),
+  })
+  const outdated = candidates.find(c => c.existingInvoiceId === invoiceId)?.draftOutdated
+  return outdated ? { code: 'DRAFT_OUTDATED', message: draftOutdatedMessage(outdated) } : null
 }

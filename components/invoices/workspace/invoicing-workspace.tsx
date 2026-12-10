@@ -723,6 +723,8 @@ function DetailPanel({ inv, month, onCompose }: {
     }
     if (counts.RESCHEDULED) rows.push({ label: "Rescheduled", value: `${counts.RESCHEDULED} clean${counts.RESCHEDULED > 1 ? "s" : ""}`, flag: true })
     if (counts.MISSING_EMAIL) rows.push({ label: "Email on file", value: "Missing — add before sending", flag: true })
+    const outdated = exceptions.find((e) => e.type === "DRAFT_OUTDATED")
+    if (outdated) rows.unshift({ label: "Prepared draft", value: outdated.message, flag: true })
     return rows
   }, [inv.exceptions, inv.lineItems])
 
