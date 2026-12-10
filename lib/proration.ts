@@ -48,8 +48,11 @@ const prorationInclude = (mStart: Date, mEnd: Date) => ({
   schedules: {
     where: { isActive: true, clientPayType: 'FLAT_RATE' as const },
   },
+  // A skipped (cancelled) clean is still a record: Josh chooses its credit on
+  // the clean (jobs.clientCredit), nothing automatic. Only a clean a pause
+  // removed is missed here.
   jobs: {
-    where: { date: { gte: mStart, lte: mEnd }, status: { not: 'CANCELLED' } },
+    where: { date: { gte: mStart, lte: mEnd } },
     select: { id: true, date: true, scheduleId: true },
   },
 })

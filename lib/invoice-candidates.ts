@@ -875,6 +875,21 @@ function clientCandidates(data: PeriodData, dates: PeriodDates, clientId: string
   // line item on the client's regular invoice (not a separate invoice).
   // Reserved by jobId once invoiced, so it never double-bills.
   jobs.forEach(job => {
+    // A skipped clean's credit, the amount Josh chose on it (week 3 item 3).
+    const credit = job.clientCredit ?? 0
+    if (credit > 0 && !reservedJobIds.has(job.id)) {
+      lineItems.push({
+        description: `Credit for skipped clean — ${job.location.name} — ${format(job.date, 'MMM d')}`,
+        quantity: 1,
+        price: -credit,
+        sourceType: 'CANCELLATION_FEE',
+        sourceId: job.id,
+        jobId: job.id,
+        scheduleId: job.scheduleId || undefined,
+        locationId: job.locationId,
+        locationName: job.location.name,
+      })
+    }
     const fee = job.cancellationFee ?? 0
     if (job.status !== 'CANCELLED' || fee <= 0 || reservedJobIds.has(job.id)) return
     lineItems.push({

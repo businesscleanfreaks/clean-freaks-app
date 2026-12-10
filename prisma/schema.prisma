@@ -331,7 +331,8 @@ model Job {
   subcontractorPaid Boolean  @default(false)
   vendorPaid        Boolean  @default(false)
   cancellationFee   Float? // Set when a clean is cancelled with a fee; billed as a line item on the client's regular invoice
-  usualCleanerCut   Float? // A substitute's clean on a flat-paid service: taken off the usual cleaner's month instead of their share (null = share)
+  usualCleanerCut   Float? // Taken off the usual cleaner's month on a flat-paid service: a substitute's clean (null = their share) or a skipped one
+  clientCredit      Float? // A skipped clean on a flat-billed service: credited on that month's invoice (Josh chooses the amount)
   notes             String?
   isTrial           Boolean  @default(false)
   trialNotes        String?

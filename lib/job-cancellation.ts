@@ -63,7 +63,8 @@ export async function removeJobsFromDraftInvoices(
 export interface RestorableJob {
   clientRate: number
   subcontractorRate: number
-  schedule: { defaultClientRate: number; defaultSubcontractorRate: number } | null
+  subcontractorId?: string | null
+  schedule: { defaultClientRate: number; defaultSubcontractorRate: number; subcontractorId?: string | null } | null
 }
 
 /**
@@ -80,8 +81,8 @@ export interface RestorableJob {
 export function restoredJobFields(
   job: RestorableJob,
   given: { clientRate?: number; subcontractorRate?: number; cancellationFee?: number | null } = {},
-): { clientRate?: number; subcontractorRate?: number; cancellationFee?: null } {
-  const out: { clientRate?: number; subcontractorRate?: number; cancellationFee?: null } = {}
+): { clientRate?: number; subcontractorRate?: number; cancellationFee?: null; clientCredit?: null; usualCleanerCut?: null } {
+  const out: { clientRate?: number; subcontractorRate?: number; cancellationFee?: null; clientCredit?: null; usualCleanerCut?: null } = {}
   if (given.clientRate === undefined && job.clientRate === 0 && job.schedule) {
     out.clientRate = job.schedule.defaultClientRate
   }
@@ -89,5 +90,9 @@ export function restoredJobFields(
     out.subcontractorRate = job.schedule.defaultSubcontractorRate
   }
   if (given.cancellationFee === undefined) out.cancellationFee = null
+  // The skip's credit and cut go with it; a substitute's cut stays.
+  out.clientCredit = null
+  const substitute = !!job.subcontractorId && !!job.schedule?.subcontractorId && job.subcontractorId !== job.schedule.subcontractorId
+  if (!substitute) out.usualCleanerCut = null
   return out
 }

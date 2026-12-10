@@ -49,20 +49,25 @@ const SELECT = {
 
 type Scope = { clientIds?: readonly string[]; locationIds?: readonly string[] }
 
-/** Break and pause money, plus the usual cleaner's cut for cleans a substitute covered. */
+/** Break and pause money, plus the money chosen on single cleans (substitutes, skips). */
 export async function pauseMoneyFor(months: readonly PauseMonth[], scope: Scope = {}): Promise<PauseMoney> {
   const out = await breakMoneyFor(months, scope)
-  await addSubstituteCuts(out, months, scope)
+  await addVisitCuts(out, months, scope)
   return out
 }
 
 /**
- * Josh's substitute rule on a flat-paid service: each clean someone else
- * covered comes off the usual cleaner's month, by their share (the month over
- * the month's cleans) or by the amount set on that clean. The substitute is
- * paid per clean (lib/cleaner-pay.ts isFlatSubstitute). Costs one query.
+ * Money chosen on single cleans (week 3 item 3), taken off a flat month like
+ * break money:
+ * - a substitute's clean on a flat-paid service comes off the usual cleaner's
+ *   month, by their share (the month over the month's cleans) or by the amount
+ *   set on it (jobs.usualCleanerCut); the substitute is paid per clean
+ *   (lib/cleaner-pay.ts isFlatSubstitute);
+ * - a skipped clean comes off the cleaner's month by the amount chosen
+ *   (jobs.usualCleanerCut), and off the client's by its credit (jobs.clientCredit).
+ * Costs one query.
  */
-async function addSubstituteCuts(out: PauseMoney, months: readonly PauseMonth[], scope: Scope) {
+async function addVisitCuts(out: PauseMoney, months: readonly PauseMonth[], scope: Scope) {
   if (months.length === 0) return
   const first = months.reduce((a, m) => (m.start < a ? m.start : a), months[0].start)
   const last = months.reduce((a, m) => (m.end > a ? m.end : a), months[0].end)
@@ -71,38 +76,54 @@ async function addSubstituteCuts(out: PauseMoney, months: readonly PauseMonth[],
       ...(scope.clientIds ? { location: { clientId: { in: [...scope.clientIds] } } } : {}),
       ...(scope.locationIds ? { locationId: { in: [...scope.locationIds] } } : {}),
       date: { gte: noon(first), lte: noon(last) },
-      status: { not: 'CANCELLED' },
-      schedule: { subcontractorPayType: 'FLAT_RATE' },
+      OR: [{ schedule: { subcontractorPayType: 'FLAT_RATE' } }, { clientCredit: { gt: 0 } }],
     },
     select: {
       scheduleId: true, locationId: true, date: true, status: true, subcontractorId: true, subcontractorRate: true,
-      usualCleanerCut: true, schedule: { select: { subcontractorId: true } }, location: { select: { clientId: true } },
+      usualCleanerCut: true, clientCredit: true,
+      schedule: { select: { subcontractorId: true, subcontractorPayType: true } }, location: { select: { clientId: true } },
     },
   })
-  const covered = (v: (typeof visits)[number]) =>
+  type Visit = (typeof visits)[number]
+  const flatPaid = (v: Visit) => v.schedule?.subcontractorPayType === 'FLAT_RATE'
+  const covered = (v: Visit) => flatPaid(v) && v.status !== 'CANCELLED' &&
     !!v.subcontractorId && !!v.schedule?.subcontractorId && v.subcontractorId !== v.schedule.subcontractorId
-  const subs = visits.filter(covered)
-  if (subs.length === 0) return
-  const groupOf = await flatPayGroups([...new Set(subs.map(v => v.locationId))])
+  const cutBy = (v: Visit) => covered(v) || (flatPaid(v) && (v.usualCleanerCut ?? 0) > 0)
   const monthOf = (d: Date) => months.find(m => d >= m.start && d <= m.end)?.key
+  const addClient = (v: Visit, month: string, patch: { clientCredit?: number; cleanerReduction?: number }) => {
+    const k = `${v.location.clientId}:${month}`
+    const cur = out.byClient.get(k) ?? { clientCredit: 0, cleanerReduction: 0, billedWithoutVisits: 0 }
+    out.byClient.set(k, {
+      ...cur,
+      clientCredit: cur.clientCredit + (patch.clientCredit ?? 0),
+      cleanerReduction: cur.cleanerReduction + (patch.cleanerReduction ?? 0),
+    })
+  }
 
+  for (const v of visits) {
+    const month = monthOf(v.date)
+    if (month && (v.clientCredit ?? 0) > 0) addClient(v, month, { clientCredit: v.clientCredit! })
+  }
+
+  const cutVisits = visits.filter(cutBy)
+  if (cutVisits.length === 0) return
+  const groupOf = await flatPayGroups([...new Set(cutVisits.map(v => v.locationId))])
   const done = new Set<string>()
-  for (const sub of subs) {
-    const group = sub.scheduleId ? groupOf.get(sub.scheduleId) : undefined
-    const month = monthOf(sub.date)
+  for (const v of cutVisits) {
+    const group = v.scheduleId ? groupOf.get(v.scheduleId) : undefined
+    const month = monthOf(v.date)
     if (!group || !month || done.has(`${group}:${month}`)) continue
     done.add(`${group}:${month}`)
-    const cleans = visits.filter(v => v.scheduleId && groupOf.get(v.scheduleId) === group && monthOf(v.date) === month)
-    const share = flatMonthPay(cleans.filter(v => !covered(v))) / cleans.length
-    const cut = Math.round(cleans.filter(covered).reduce((sum, v) => sum + (v.usualCleanerCut ?? share), 0) * 100) / 100
+    const inMonth = visits.filter(x => x.scheduleId && groupOf.get(x.scheduleId) === group && monthOf(x.date) === month)
+    const cleans = inMonth.filter(x => flatPaid(x) && x.status !== 'CANCELLED')
+    const share = cleans.length ? flatMonthPay(cleans.filter(x => !covered(x))) / cleans.length : 0
+    const cut = Math.round(inMonth.filter(cutBy).reduce((sum, x) => sum + (x.usualCleanerCut ?? share), 0) * 100) / 100
     if (cut <= 0) continue
     const k = `${group}:${month}`
     out.byPayGroup.set(k, (out.byPayGroup.get(k) ?? 0) + cut)
-    const atLocation = `${sub.locationId}:${month}`
+    const atLocation = `${v.locationId}:${month}`
     out.byLocation.set(atLocation, (out.byLocation.get(atLocation) ?? 0) + cut)
-    const atClient = `${sub.location.clientId}:${month}`
-    const cur = out.byClient.get(atClient) ?? { clientCredit: 0, cleanerReduction: 0, billedWithoutVisits: 0 }
-    out.byClient.set(atClient, { ...cur, cleanerReduction: cur.cleanerReduction + cut })
+    addClient(v, month, { cleanerReduction: cut })
   }
 }
 

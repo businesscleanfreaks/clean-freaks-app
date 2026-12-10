@@ -96,7 +96,7 @@ function JobDetailDialogInner({ job, open, onOpenChange, subcontractors }: JobDe
     isEditingSubcontractor, setIsEditingSubcontractor,
     selectedSubcontractorId, setSelectedSubcontractorId,
     substitutePay, setSubstitutePay, usualCleanerCut, setUsualCleanerCut,
-    isSubstituteChoice, flatPaidVisit, usualCleanerName,
+    isSubstituteChoice, flatPaidVisit, usualCleanerName, flatBilledVisit, cleanerOnMonth,
     isSavingSubcontractor,
     isMarkingInvoiced,
     trialEnabled, setTrialEnabled,
@@ -1005,7 +1005,12 @@ function JobDetailDialogInner({ job, open, onOpenChange, subcontractors }: JobDe
               </div>
 
               <div className="grid gap-4">
-                {renderOutcomeModeButtons('Client Charge', clientChargeMode, setClientChargeMode)}
+                {flatBilledVisit
+                  ? renderOutcomeModeButtons('Client Credit', clientChargeMode, setClientChargeMode, [
+                      { id: 'normal', label: 'No credit' },
+                      { id: 'partial', label: 'Credit' },
+                    ])
+                  : renderOutcomeModeButtons('Client Charge', clientChargeMode, setClientChargeMode)}
                 {clientChargeMode === 'partial' && (
                   <Input
                     type="number"
@@ -1013,11 +1018,16 @@ function JobDetailDialogInner({ job, open, onOpenChange, subcontractors }: JobDe
                     step="0.01"
                     value={partialClientAmount}
                     onChange={(e) => setPartialClientAmount(e.target.value)}
-                    placeholder={`Enter client amount (normal ${formatCurrency(job.clientRate ?? 0)})`}
+                    placeholder={flatBilledVisit ? 'Credit on the month\'s invoice' : `Enter client amount (normal ${formatCurrency(job.clientRate ?? 0)})`}
                   />
                 )}
 
-                {renderOutcomeModeButtons('Cleaner Pay', cleanerPayMode, setCleanerPayMode)}
+                {cleanerOnMonth
+                  ? renderOutcomeModeButtons('Cleaner Pay', cleanerPayMode, setCleanerPayMode, [
+                      { id: 'normal', label: 'Full month' },
+                      { id: 'partial', label: 'Take off' },
+                    ])
+                  : renderOutcomeModeButtons('Cleaner Pay', cleanerPayMode, setCleanerPayMode)}
                 {cleanerPayMode === 'partial' && (
                   <Input
                     type="number"
@@ -1025,7 +1035,7 @@ function JobDetailDialogInner({ job, open, onOpenChange, subcontractors }: JobDe
                     step="0.01"
                     value={partialCleanerAmount}
                     onChange={(e) => setPartialCleanerAmount(e.target.value)}
-                    placeholder={`Enter cleaner pay (normal ${formatCurrency(job.subcontractorRate ?? 0)})`}
+                    placeholder={cleanerOnMonth ? 'Amount off their month' : `Enter cleaner pay (normal ${formatCurrency(job.subcontractorRate ?? 0)})`}
                   />
                 )}
 
@@ -1589,18 +1599,19 @@ function JobDetailDialogInner({ job, open, onOpenChange, subcontractors }: JobDe
   const renderOutcomeModeButtons = (
     label: string,
     mode: OutcomeAmountMode,
-    onChange: (nextMode: OutcomeAmountMode) => void
+    onChange: (nextMode: OutcomeAmountMode) => void,
+    options: Array<{ id: OutcomeAmountMode; label: string }> = [
+      { id: 'normal', label: 'Normal' },
+      { id: 'partial', label: 'Partial' },
+      { id: 'none', label: 'None' },
+    ],
   ) => (
     <div>
       <p style={{ fontSize: '11px', fontWeight: 600, color: '#666666', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '8px' }}>
         {label}
       </p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px' }}>
-        {[
-          { id: 'normal', label: 'Normal' },
-          { id: 'partial', label: 'Partial' },
-          { id: 'none', label: 'None' },
-        ].map((option) => (
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`, gap: '8px' }}>
+        {options.map((option) => (
           <button
             key={option.id}
             onClick={() => onChange(option.id as OutcomeAmountMode)}
@@ -1657,7 +1668,12 @@ function JobDetailDialogInner({ job, open, onOpenChange, subcontractors }: JobDe
       </div>
 
       <div style={{ display: 'grid', gap: '16px' }}>
-        {renderOutcomeModeButtons('Client Charge', clientChargeMode, setClientChargeMode)}
+        {flatBilledVisit
+          ? renderOutcomeModeButtons('Client Credit', clientChargeMode, setClientChargeMode, [
+              { id: 'normal', label: 'No credit' },
+              { id: 'partial', label: 'Credit' },
+            ])
+          : renderOutcomeModeButtons('Client Charge', clientChargeMode, setClientChargeMode)}
         {clientChargeMode === 'partial' && (
           <Input
             type="number"
@@ -1665,11 +1681,16 @@ function JobDetailDialogInner({ job, open, onOpenChange, subcontractors }: JobDe
             step="0.01"
             value={partialClientAmount}
             onChange={(e) => setPartialClientAmount(e.target.value)}
-            placeholder={`Enter client amount (normal ${formatCurrency(job.clientRate ?? 0)})`}
+            placeholder={flatBilledVisit ? 'Credit on the month\'s invoice' : `Enter client amount (normal ${formatCurrency(job.clientRate ?? 0)})`}
           />
         )}
 
-        {renderOutcomeModeButtons('Cleaner Pay', cleanerPayMode, setCleanerPayMode)}
+        {cleanerOnMonth
+          ? renderOutcomeModeButtons('Cleaner Pay', cleanerPayMode, setCleanerPayMode, [
+              { id: 'normal', label: 'Full month' },
+              { id: 'partial', label: 'Take off' },
+            ])
+          : renderOutcomeModeButtons('Cleaner Pay', cleanerPayMode, setCleanerPayMode)}
         {cleanerPayMode === 'partial' && (
           <Input
             type="number"
@@ -1677,7 +1698,7 @@ function JobDetailDialogInner({ job, open, onOpenChange, subcontractors }: JobDe
             step="0.01"
             value={partialCleanerAmount}
             onChange={(e) => setPartialCleanerAmount(e.target.value)}
-            placeholder={`Enter cleaner pay (normal ${formatCurrency(job.subcontractorRate ?? 0)})`}
+            placeholder={cleanerOnMonth ? 'Amount off their month' : `Enter cleaner pay (normal ${formatCurrency(job.subcontractorRate ?? 0)})`}
           />
         )}
 

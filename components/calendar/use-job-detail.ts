@@ -1018,6 +1018,11 @@ export function useJobDetail({ job, open, onOpenChange, subcontractors }: UseJob
   const isSubstituteChoice = !!usualCleanerId && !!selectedSubcontractorId &&
     selectedSubcontractorId !== 'unassigned' && selectedSubcontractorId !== usualCleanerId
   const usualCleanerName = subcontractors.find((sub) => sub.id === usualCleanerId)?.name || 'the usual cleaner'
+  // A skipped clean on a flat service (week 3 item 3): nothing automatic, the
+  // client gets the credit chosen and the cleaner's month loses the amount chosen.
+  const flatBilledVisit = !!job.scheduleId &&
+    ((job.schedule as { clientPayType?: string | null } | null)?.clientPayType ?? (job.location.client as { billingType?: string }).billingType) === 'FLAT_RATE'
+  const cleanerOnMonth = flatPaidVisit && !!usualCleanerId && (job.subcontractor?.id ?? null) === usualCleanerId
 
   const handleQuickFixCleaner = () => {
     if (job.subcontractorPaid || isSavingSubcontractor) return
@@ -1689,18 +1694,10 @@ export function useJobDetail({ job, open, onOpenChange, subcontractors }: UseJob
     setOutcomeType(nextOutcome)
     setPartialClientAmount('')
     setPartialCleanerAmount('')
-    if (nextOutcome === 'skipped') {
-      setClientChargeMode('none')
-      setCleanerPayMode('none')
-      return
-    }
-    if (nextOutcome === 'no-access') {
-      setClientChargeMode('partial')
-      setCleanerPayMode('partial')
-      return
-    }
-    setClientChargeMode('none')
-    setCleanerPayMode('none')
+    const client: OutcomeAmountMode = nextOutcome === 'no-access' ? 'partial' : 'none'
+    // Flat sides start at "no credit" / "full month": nothing automatic.
+    setClientChargeMode(flatBilledVisit ? 'normal' : client)
+    setCleanerPayMode(cleanerOnMonth ? 'normal' : client)
   }
 
   const handleOpenOutcomeSheet = () => {
@@ -1747,8 +1744,18 @@ export function useJobDetail({ job, open, onOpenChange, subcontractors }: UseJob
   const handleSaveOutcome = async (generalNotes: string | null | undefined) => {
     if (!outcomeType || isSavingOutcome) return
     try {
-      const clientAmount = resolveOutcomeAmount(clientChargeMode, partialClientAmount, job.clientRate, 'client charge')
-      const cleanerAmount = resolveOutcomeAmount(cleanerPayMode, partialCleanerAmount, job.subcontractorRate, 'cleaner pay')
+      const clientCredit = flatBilledVisit && clientChargeMode === 'partial'
+        ? resolveOutcomeAmount('partial', partialClientAmount, 0, 'client credit') : 0
+      const cleanerCut = cleanerOnMonth && cleanerPayMode === 'partial'
+        ? resolveOutcomeAmount('partial', partialCleanerAmount, 0, 'cleaner') : 0
+      const clientAmount = flatBilledVisit ? job.clientRate : resolveOutcomeAmount(clientChargeMode, partialClientAmount, job.clientRate, 'client charge')
+      const cleanerAmount = cleanerOnMonth ? job.subcontractorRate : resolveOutcomeAmount(cleanerPayMode, partialCleanerAmount, job.subcontractorRate, 'cleaner pay')
+      const clientText = flatBilledVisit
+        ? (clientCredit ? `credit the client ${formatCurrency(clientCredit)} on the month's invoice` : "bill the client's month as usual")
+        : `set client charge to ${formatCurrency(clientAmount)}`
+      const cleanerText = cleanerOnMonth
+        ? (cleanerCut ? `take ${formatCurrency(cleanerCut)} off the cleaner's month` : "pay the cleaner's full month")
+        : `set cleaner pay to ${formatCurrency(cleanerAmount)}`
       const outcomeLabel =
         outcomeType === 'skipped' ? 'Skipped'
         : outcomeType === 'no-access' ? 'No Access / No Show'
@@ -1762,14 +1769,18 @@ export function useJobDetail({ job, open, onOpenChange, subcontractors }: UseJob
 
       const noteLines = [
         `${outcomeLabel}:`,
-        `Client charge: ${describeAmount(clientChargeMode, clientAmount, 'charge')}`,
-        `Cleaner pay: ${describeAmount(cleanerPayMode, cleanerAmount, 'pay')}`,
+        flatBilledVisit
+          ? `Client credit: ${clientCredit ? formatCurrency(clientCredit) : 'none (month billed as usual)'}`
+          : `Client charge: ${describeAmount(clientChargeMode, clientAmount, 'charge')}`,
+        cleanerOnMonth
+          ? `Cleaner: ${cleanerCut ? `${formatCurrency(cleanerCut)} off the month` : 'full month'}`
+          : `Cleaner pay: ${describeAmount(cleanerPayMode, cleanerAmount, 'pay')}`,
       ]
       if (outcomeNote.trim()) noteLines.push(`Note: ${outcomeNote.trim()}`)
       if (generalNotes?.trim()) noteLines.push(`Previous notes: ${generalNotes.trim()}`)
 
       const updatedNotes = noteLines.join('\n')
-      const nextStatus = clientAmount === 0 && cleanerAmount === 0 ? 'CANCELLED' : 'COMPLETED'
+      const nextStatus = (flatBilledVisit || clientAmount === 0) && (cleanerOnMonth || cleanerAmount === 0) ? 'CANCELLED' : 'COMPLETED'
       const originalStatus = job.status as 'SCHEDULED' | 'COMPLETED' | 'CANCELLED'
       const originalNotes = job.notes ?? null
       const originalClientRate = job.clientRate
@@ -1777,7 +1788,7 @@ export function useJobDetail({ job, open, onOpenChange, subcontractors }: UseJob
 
       const confirmed = await confirmJobEdit(
         `${outcomeLabel} this clean?`,
-        `This will set client charge to ${formatCurrency(clientAmount)} and cleaner pay to ${formatCurrency(cleanerAmount)}.`,
+        `This will ${clientText} and ${cleanerText}.`,
         outcomeType === 'skipped' ? 'Skip Clean' : 'Save Outcome'
       )
       if (!confirmed) return
@@ -1788,8 +1799,8 @@ export function useJobDetail({ job, open, onOpenChange, subcontractors }: UseJob
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           status: nextStatus,
-          clientRate: clientAmount,
-          subcontractorRate: cleanerAmount,
+          ...(flatBilledVisit ? { clientCredit: clientCredit || null } : { clientRate: clientAmount }),
+          ...(cleanerOnMonth ? { usualCleanerCut: cleanerCut || null } : { subcontractorRate: cleanerAmount }),
           notes: updatedNotes,
         }),
       })
@@ -1806,6 +1817,8 @@ export function useJobDetail({ job, open, onOpenChange, subcontractors }: UseJob
         clientRate: originalClientRate,
         subcontractorRate: originalSubcontractorRate,
         notes: originalNotes,
+        ...(flatBilledVisit ? { clientCredit: null } : {}),
+        ...(cleanerOnMonth ? { usualCleanerCut: null } : {}),
       })
       refreshCalendarData()
     } catch (error) {
@@ -1876,7 +1889,7 @@ export function useJobDetail({ job, open, onOpenChange, subcontractors }: UseJob
     isEditingSubcontractor, setIsEditingSubcontractor,
     selectedSubcontractorId, setSelectedSubcontractorId,
     substitutePay, setSubstitutePay, usualCleanerCut, setUsualCleanerCut,
-    isSubstituteChoice, flatPaidVisit, usualCleanerName,
+    isSubstituteChoice, flatPaidVisit, usualCleanerName, flatBilledVisit, cleanerOnMonth,
     isSavingSubcontractor,
     isMarkingInvoiced,
     trialEnabled, setTrialEnabled,

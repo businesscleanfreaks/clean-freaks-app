@@ -60,6 +60,7 @@ export async function PUT(
       vendorPaid,
       cancellationFee,
       usualCleanerCut,
+      clientCredit,
       notes,
       isTrial,
       trialNotes,
@@ -212,6 +213,7 @@ export async function PUT(
         vendorPaid?: boolean
         cancellationFee?: number | null
         usualCleanerCut?: number | null
+        clientCredit?: number | null
         notes?: string | null
         isTrial?: boolean
         trialNotes?: string | null
@@ -255,6 +257,7 @@ export async function PUT(
         updateData.cancellationFee = cancellationFee && cancellationFee > 0 ? cancellationFee : null
       }
       if (usualCleanerCut !== undefined) updateData.usualCleanerCut = usualCleanerCut
+      if (clientCredit !== undefined) updateData.clientCredit = clientCredit && clientCredit > 0 ? clientCredit : null
       // Back to the usual cleaner on a flat-paid service: the clean is part of
       // their month again, at the month's rate, not the substitute's.
       if (
