@@ -145,7 +145,8 @@ describe('computeStats', () => {
     ]
     const s = computeStats(rows)
     expect(s.collected).toBe(300)
-    expect(s.billed).toBe(1699)
+    // Billed counts what went out, not the $999 draft (finding #4).
+    expect(s.billed).toBe(700)
     // Outstanding counts sent-but-unpaid AND late; drafts are excluded.
     expect(s.outstanding).toBe(400)
     expect(s.unpaidCount).toBe(3)
@@ -246,7 +247,7 @@ describe('recorded payments on the ledger (checklist 6)', () => {
       row({ id: '3', status: 'SENT', totalAmount: 300, dateDue: '2026-07-10T12:00:00Z' }),
       row({ id: '4', status: 'DRAFT', totalAmount: 250 }),
     ])
-    expect(stats).toMatchObject({ collected: 1100, outstanding: 700, lateTotal: 300, unpaidCount: 2, billed: 2050 })
+    expect(stats).toMatchObject({ collected: 1100, outstanding: 700, lateTotal: 300, unpaidCount: 2, billed: 1800 })
   })
 
   it('an invoice with no payments is unchanged', () => {

@@ -248,8 +248,13 @@ export interface LedgerStats {
 export function computeStats(rows: LedgerRow[]): LedgerStats {
   // Money actually in: paid invoices, plus what has arrived on partly paid ones.
   const collected = rows.reduce((s, r) => s + r.paid, 0)
-  const billed = rows.reduce((s, r) => s + r.totalAmount, 0)
   const unpaid = rows.filter(r => r.ledgerStatus === "Sent: Unpaid" || r.ledgerStatus === "Payment late")
+  // Billed means sent to the client: a draft still to send is not, nor one
+  // billed outside the app (its money is not tracked here). Josh's finding #4:
+  // a $2,050 test draft read "$0.00 of $2,050.00 billed".
+  const billed = rows
+    .filter(r => r.ledgerStatus === "Sent: Unpaid" || r.ledgerStatus === "Payment late" || r.ledgerStatus === "Sent: Paid")
+    .reduce((s, r) => s + r.totalAmount, 0)
   const late = rows.filter(r => r.ledgerStatus === "Payment late")
   const sortedLate = [...late].sort((a, b) => b.daysLate - a.daysLate)
 
