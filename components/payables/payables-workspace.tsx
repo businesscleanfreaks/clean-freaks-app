@@ -17,6 +17,7 @@ import {
   Users,
 } from "lucide-react"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import { SecondLookButton } from "@/components/second-look/second-look-button"
 import { formatCurrency } from "@/lib/utils"
 import { showApiError, showError, showSuccess } from "@/lib/toast"
 import { usePayables, type PaidEntry, type Payable, type PayableAccount, type PayablesTab } from "./use-payables"
@@ -172,6 +173,7 @@ export function PayablesWorkspace() {
                 <ChevronRight size={17} />
               </button>
             </div>
+            {tab === "cleaners" && <SecondLookButton month={workspace.month} purpose="paying" />}
             <Link href="/payables/payments" className="relative grid h-11 w-11 place-items-center rounded-lg border border-[var(--cf-rule)] bg-white text-stone-600 shadow-[var(--cf-panel-shadow)] hover:bg-[var(--cf-surface-hover)]" title="Payments to review">
               <Inbox size={17} />
               {reviewCount > 0 && <span className="absolute -right-1.5 -top-1.5 min-w-5 rounded-full bg-[#c4420c] px-1.5 py-0.5 text-center text-[10px] font-extrabold text-white">{reviewCount}</span>}

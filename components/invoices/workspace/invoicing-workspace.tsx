@@ -36,6 +36,7 @@ import { CUSTOM_TERM, resolveDueDate, selectedTerm } from "@/lib/payment-terms"
 import type { ComposeMode } from "@/lib/invoice-compose"
 import Link from "next/link"
 import { PAY_METHOD_LABELS } from "@/lib/billing-schedule"
+import { SecondLookButton } from "@/components/second-look/second-look-button"
 
 const TABS: WorkspaceTab[] = ["All", "Not sent", "Sent", "Overdue", "Paid"]
 const STATUS_DOT: Record<string, string> = { "Not sent": "#F59E0B", Sent: "#0EA5E9", Paid: "#10B981" }
@@ -186,6 +187,8 @@ export function InvoicingWorkspace({
           <h1 className="text-[23px] font-bold leading-[1.1] tracking-[-0.025em] text-stone-900">Invoices</h1>
         </div>
 
+        <div className="flex flex-none items-center gap-2">
+        <SecondLookButton month={ws.month} purpose="invoicing" />
         <button
           type="button"
           onClick={() => setNewInvoiceOpen(true)}
@@ -194,6 +197,7 @@ export function InvoicingWorkspace({
         >
           <Plus className="h-[15px] w-[15px]" /> New Invoice
         </button>
+        </div>
       </header>
 
       {/* ── Filter bar: tabs + search ──
