@@ -10,6 +10,8 @@ import { prisma } from './db'
 import { flatBillingGroups, intervalForPeriod } from './flat-rate-groups'
 import { pauseKindOf } from './pause'
 import { pauseMonthEffect, type PauseMoneyInterval } from './pause-money'
+import { flatMonthPay } from './payment-obligations'
+import { flatPayGroups } from './pay-groups'
 
 export interface PauseMonth {
   /** "yyyy-MM" */
@@ -21,7 +23,7 @@ export interface PauseMonth {
 export interface PauseMoney {
   /** "<clientId>:<yyyy-MM>" → taken off the client's month and off its cleaner cost. */
   byClient: Map<string, { clientCredit: number; cleanerReduction: number; billedWithoutVisits: number }>
-  /** "<pay group>:<yyyy-MM>" → taken off a flat-paid cleaner's month (lib/pay-groups.ts keys). */
+  /** "<pay group>:<yyyy-MM>" → taken off a flat-paid cleaner's month (lib/pay-groups.ts keys); substitutes' cleans included. */
   byPayGroup: Map<string, number>
   /** "<locationId>:<yyyy-MM>" → the same reductions, for screens that group pay by location. */
   byLocation: Map<string, number>
@@ -45,10 +47,66 @@ const SELECT = {
   recurringAddOnServices: { where: { isRecurring: true }, select: { clientRate: true } },
 } as const
 
-export async function pauseMoneyFor(
-  months: readonly PauseMonth[],
-  scope: { clientIds?: readonly string[]; locationIds?: readonly string[] } = {},
-): Promise<PauseMoney> {
+type Scope = { clientIds?: readonly string[]; locationIds?: readonly string[] }
+
+/** Break and pause money, plus the usual cleaner's cut for cleans a substitute covered. */
+export async function pauseMoneyFor(months: readonly PauseMonth[], scope: Scope = {}): Promise<PauseMoney> {
+  const out = await breakMoneyFor(months, scope)
+  await addSubstituteCuts(out, months, scope)
+  return out
+}
+
+/**
+ * Josh's substitute rule on a flat-paid service: each clean someone else
+ * covered comes off the usual cleaner's month, by their share (the month over
+ * the month's cleans) or by the amount set on that clean. The substitute is
+ * paid per clean (lib/cleaner-pay.ts isFlatSubstitute). Costs one query.
+ */
+async function addSubstituteCuts(out: PauseMoney, months: readonly PauseMonth[], scope: Scope) {
+  if (months.length === 0) return
+  const first = months.reduce((a, m) => (m.start < a ? m.start : a), months[0].start)
+  const last = months.reduce((a, m) => (m.end > a ? m.end : a), months[0].end)
+  const visits = await prisma.job.findMany({
+    where: {
+      ...(scope.clientIds ? { location: { clientId: { in: [...scope.clientIds] } } } : {}),
+      ...(scope.locationIds ? { locationId: { in: [...scope.locationIds] } } : {}),
+      date: { gte: noon(first), lte: noon(last) },
+      status: { not: 'CANCELLED' },
+      schedule: { subcontractorPayType: 'FLAT_RATE' },
+    },
+    select: {
+      scheduleId: true, locationId: true, date: true, status: true, subcontractorId: true, subcontractorRate: true,
+      usualCleanerCut: true, schedule: { select: { subcontractorId: true } }, location: { select: { clientId: true } },
+    },
+  })
+  const covered = (v: (typeof visits)[number]) =>
+    !!v.subcontractorId && !!v.schedule?.subcontractorId && v.subcontractorId !== v.schedule.subcontractorId
+  const subs = visits.filter(covered)
+  if (subs.length === 0) return
+  const groupOf = await flatPayGroups([...new Set(subs.map(v => v.locationId))])
+  const monthOf = (d: Date) => months.find(m => d >= m.start && d <= m.end)?.key
+
+  const done = new Set<string>()
+  for (const sub of subs) {
+    const group = sub.scheduleId ? groupOf.get(sub.scheduleId) : undefined
+    const month = monthOf(sub.date)
+    if (!group || !month || done.has(`${group}:${month}`)) continue
+    done.add(`${group}:${month}`)
+    const cleans = visits.filter(v => v.scheduleId && groupOf.get(v.scheduleId) === group && monthOf(v.date) === month)
+    const share = flatMonthPay(cleans.filter(v => !covered(v))) / cleans.length
+    const cut = Math.round(cleans.filter(covered).reduce((sum, v) => sum + (v.usualCleanerCut ?? share), 0) * 100) / 100
+    if (cut <= 0) continue
+    const k = `${group}:${month}`
+    out.byPayGroup.set(k, (out.byPayGroup.get(k) ?? 0) + cut)
+    const atLocation = `${sub.locationId}:${month}`
+    out.byLocation.set(atLocation, (out.byLocation.get(atLocation) ?? 0) + cut)
+    const atClient = `${sub.location.clientId}:${month}`
+    const cur = out.byClient.get(atClient) ?? { clientCredit: 0, cleanerReduction: 0, billedWithoutVisits: 0 }
+    out.byClient.set(atClient, { ...cur, cleanerReduction: cur.cleanerReduction + cut })
+  }
+}
+
+async function breakMoneyFor(months: readonly PauseMonth[], scope: Scope): Promise<PauseMoney> {
   const out: PauseMoney = { byClient: new Map(), byPayGroup: new Map(), byLocation: new Map() }
   if (months.length === 0) return out
   const first = months.reduce((a, m) => (m.start < a ? m.start : a), months[0].start)

@@ -59,6 +59,10 @@ export function useJobDetail({ job, open, onOpenChange, subcontractors }: UseJob
   const [isSavingTrial, setIsSavingTrial] = useState(false)
   const [isEditingSubcontractor, setIsEditingSubcontractor] = useState(false)
   const [selectedSubcontractorId, setSelectedSubcontractorId] = useState<string>('')
+  // A substitute on one clean (week 3 item 3): their pay for it, and on a
+  // flat-paid service what comes off the usual cleaner's month ('' = share).
+  const [substitutePay, setSubstitutePay] = useState('')
+  const [usualCleanerCut, setUsualCleanerCut] = useState('')
   const [isSavingSubcontractor, setIsSavingSubcontractor] = useState(false)
   const [isMarkingInvoiced, setIsMarkingInvoiced] = useState(false)
   const [trialEnabled, setTrialEnabled] = useState<boolean>(Boolean((job as any).isTrial))
@@ -1008,9 +1012,18 @@ export function useJobDetail({ job, open, onOpenChange, subcontractors }: UseJob
     setActiveQuickFixPanel('move')
   }
 
+  const visitSchedule = job.schedule as { subcontractorId?: string | null; subcontractorPayType?: string | null } | null | undefined
+  const usualCleanerId = job.scheduleId ? visitSchedule?.subcontractorId ?? null : null
+  const flatPaidVisit = (visitSchedule?.subcontractorPayType ?? job.location.client.cleanerPayType) === 'FLAT_RATE'
+  const isSubstituteChoice = !!usualCleanerId && !!selectedSubcontractorId &&
+    selectedSubcontractorId !== 'unassigned' && selectedSubcontractorId !== usualCleanerId
+  const usualCleanerName = subcontractors.find((sub) => sub.id === usualCleanerId)?.name || 'the usual cleaner'
+
   const handleQuickFixCleaner = () => {
     if (job.subcontractorPaid || isSavingSubcontractor) return
     setSelectedSubcontractorId(job.subcontractor?.id || 'unassigned')
+    setSubstitutePay('')
+    setUsualCleanerCut('')
     setActiveInlinePicker(null)
     setIsEditingRates(false)
     setIsAddingAddOn(false)
@@ -1512,13 +1525,18 @@ export function useJobDetail({ job, open, onOpenChange, subcontractors }: UseJob
       const response = await fetch(`/api/jobs/${job.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subcontractorId: selectedSubcontractorId === 'unassigned' ? null : selectedSubcontractorId }),
+        body: JSON.stringify({
+          subcontractorId: selectedSubcontractorId === 'unassigned' ? null : selectedSubcontractorId,
+          ...(isSubstituteChoice && substitutePay !== '' ? { subcontractorRate: parseFloat(substitutePay) } : {}),
+          ...(isSubstituteChoice && flatPaidVisit ? { usualCleanerCut: usualCleanerCut === '' ? null : parseFloat(usualCleanerCut) } : {}),
+        }),
       })
       if (!response.ok) throw new Error('Failed to update cleaner')
       setActiveQuickFixPanel(null)
       setScopeDialogAction(null)
       showJobUndo('Cleaner updated', {
         subcontractorId: currentCleanerId === 'unassigned' ? null : currentCleanerId,
+        ...(isSubstituteChoice && substitutePay !== '' ? { subcontractorRate: job.subcontractorRate } : {}),
       }, () => {
         setSelectedSubcontractorId(currentCleanerId)
       })
@@ -1857,6 +1875,8 @@ export function useJobDetail({ job, open, onOpenChange, subcontractors }: UseJob
     isSavingTrial,
     isEditingSubcontractor, setIsEditingSubcontractor,
     selectedSubcontractorId, setSelectedSubcontractorId,
+    substitutePay, setSubstitutePay, usualCleanerCut, setUsualCleanerCut,
+    isSubstituteChoice, flatPaidVisit, usualCleanerName,
     isSavingSubcontractor,
     isMarkingInvoiced,
     trialEnabled, setTrialEnabled,

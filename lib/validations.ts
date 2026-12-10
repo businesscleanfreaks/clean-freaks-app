@@ -202,6 +202,7 @@ export const updateJobSchema = z.object({
   subcontractorPaid: z.boolean().optional(),
   vendorPaid: z.boolean().optional(),
   cancellationFee: z.number().min(0, 'Cancellation fee must be positive').optional().nullable(),
+  usualCleanerCut: z.number().min(0, 'Amount must be positive').optional().nullable(),
   notes: z.string().max(5000, 'Notes too long').optional().nullable(),
   isTrial: z.boolean().optional(),
   trialNotes: z.string().max(5000, 'Trial notes too long').optional().nullable(),

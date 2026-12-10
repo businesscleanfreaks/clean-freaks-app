@@ -90,6 +90,7 @@ export async function GET(
               // billed — a different question, and using it here made this page
               // disagree with the Cleaners table.
               subcontractorPayType: true,
+              subcontractorId: true, // a substitute is paid per clean (isFlatSubstitute)
               defaultSubcontractorRate: true,
             },
           },

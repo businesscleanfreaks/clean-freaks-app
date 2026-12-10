@@ -59,6 +59,7 @@ export async function PUT(
       subcontractorPaid,
       vendorPaid,
       cancellationFee,
+      usualCleanerCut,
       notes,
       isTrial,
       trialNotes,
@@ -91,6 +92,7 @@ export async function PUT(
               defaultClientRate: true,
               defaultSubcontractorRate: true,
               clientPayType: true,
+              subcontractorPayType: true,
               subcontractorId: true,
               timeType: true,
               startTime: true,
@@ -209,6 +211,7 @@ export async function PUT(
         subcontractorPaid?: boolean
         vendorPaid?: boolean
         cancellationFee?: number | null
+        usualCleanerCut?: number | null
         notes?: string | null
         isTrial?: boolean
         trialNotes?: string | null
@@ -250,6 +253,18 @@ export async function PUT(
       }
       if (cancellationFee !== undefined) {
         updateData.cancellationFee = cancellationFee && cancellationFee > 0 ? cancellationFee : null
+      }
+      if (usualCleanerCut !== undefined) updateData.usualCleanerCut = usualCleanerCut
+      // Back to the usual cleaner on a flat-paid service: the clean is part of
+      // their month again, at the month's rate, not the substitute's.
+      if (
+        subcontractorId && subcontractorRate === undefined &&
+        subcontractorId !== currentJob.subcontractorId &&
+        subcontractorId === currentJob.schedule?.subcontractorId &&
+        currentJob.schedule.subcontractorPayType === 'FLAT_RATE'
+      ) {
+        updateData.subcontractorRate = currentJob.schedule.defaultSubcontractorRate
+        updateData.usualCleanerCut = null
       }
       if (notes !== undefined) updateData.notes = notes || null
       if (isTrial !== undefined) updateData.isTrial = isTrial

@@ -36,6 +36,8 @@ export interface PeriodJob {
   recurringAddOns: readonly { clientRate: number; subcontractorRate: number }[]
   /** Invoiced after each clean: the recurring add-ons are charged on every visit instead. */
   recurringPerVisit?: boolean
+  /** Done by a substitute on a flat-paid service: paid per clean on top of the month (lib/cleaner-pay.ts). */
+  substitute?: boolean
   /** Add-ons on this particular clean. */
   jobAddOns: readonly { clientRate: number; subcontractorRate: number }[]
   /** The service day. The latest clean's terms bill a flat month. */
@@ -116,8 +118,11 @@ export function periodTotalsByClient(jobs: readonly PeriodJob[]): Map<string, Pe
       ? usualRate(interval.map(j => j.clientRate))
       : group.reduce((sum, j) => sum + j.clientRate, 0)
 
+    // A substitute's cleans are paid per clean; the usual cleaner's cut for
+    // them comes off with the break money (lib/pause-money-db.ts).
     const cleanerCost = last.subcontractorPayType === "FLAT_RATE"
-      ? usualRate(interval.map(j => j.subcontractorRate))
+      ? usualRate(interval.filter(j => !j.substitute).map(j => j.subcontractorRate)) +
+        group.filter(j => j.substitute).reduce((sum, j) => sum + j.subcontractorRate, 0)
       : group.reduce((sum, j) => sum + j.subcontractorRate, 0)
 
     // A recurring add-on is a monthly arrangement, so it counts once for the

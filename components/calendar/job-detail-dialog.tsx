@@ -95,6 +95,8 @@ function JobDetailDialogInner({ job, open, onOpenChange, subcontractors }: JobDe
     isSavingTrial,
     isEditingSubcontractor, setIsEditingSubcontractor,
     selectedSubcontractorId, setSelectedSubcontractorId,
+    substitutePay, setSubstitutePay, usualCleanerCut, setUsualCleanerCut,
+    isSubstituteChoice, flatPaidVisit, usualCleanerName,
     isSavingSubcontractor,
     isMarkingInvoiced,
     trialEnabled, setTrialEnabled,
@@ -776,11 +778,40 @@ function JobDetailDialogInner({ job, open, onOpenChange, subcontractors }: JobDe
                   </button>
                 ))}
               </div>
+              {isSubstituteChoice && (
+                <div className="mt-3 space-y-2">
+                  <div>
+                    <Label className="mb-1 block text-[11px] text-stone-500">Substitute&apos;s pay for this clean</Label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      value={substitutePay}
+                      onChange={(e) => setSubstitutePay(e.target.value)}
+                      placeholder={flatPaidVisit ? 'Required' : `${formatCurrency(job.subcontractorRate ?? 0)} (same as now)`}
+                      className="text-sm"
+                    />
+                  </div>
+                  {flatPaidVisit && (
+                    <div>
+                      <Label className="mb-1 block text-[11px] text-stone-500">Taken off {usualCleanerName}&apos;s month</Label>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        value={usualCleanerCut}
+                        onChange={(e) => setUsualCleanerCut(e.target.value)}
+                        placeholder="Their share of the month"
+                        className="text-sm"
+                      />
+                      <p className="mt-1 text-[11px] text-stone-400">Leave blank to take off their share: the month divided by the month&apos;s cleans.</p>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
             {renderQuickFixFooter(
               canShowFutureScope ? 'Continue' : 'Save Cleaner',
               handleQuickFixSave,
-              !selectedSubcontractorId || isSavingSubcontractor,
+              !selectedSubcontractorId || isSavingSubcontractor || (isSubstituteChoice && flatPaidVisit && substitutePay === ''),
               isSavingSubcontractor ? 'Saving…' : undefined,
               isSavingSubcontractor
             )}

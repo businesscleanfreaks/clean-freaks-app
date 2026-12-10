@@ -17,7 +17,11 @@ describe('which add-ons pay the visit\'s own cleaner', () => {
 
 describe('how the cleaner is paid for a visit', () => {
   it("the schedule's arrangement, else the client's", () => {
-    expect(cleanerPayType({ schedule: { subcontractorPayType: 'FLAT_RATE' }, location: { client: { cleanerPayType: 'PER_CLEAN' } } })).toBe('FLAT_RATE')
-    expect(cleanerPayType({ schedule: null, location: { client: { cleanerPayType: 'FLAT_RATE' } } })).toBe('FLAT_RATE')
+    expect(cleanerPayType({ subcontractorId: 'ana', schedule: { subcontractorPayType: 'FLAT_RATE', subcontractorId: 'ana' }, location: { client: { cleanerPayType: 'PER_CLEAN' } } })).toBe('FLAT_RATE')
+    expect(cleanerPayType({ subcontractorId: 'ana', schedule: null, location: { client: { cleanerPayType: 'FLAT_RATE' } } })).toBe('FLAT_RATE')
+  })
+  it('per clean for a substitute on a flat-paid service', () => {
+    expect(cleanerPayType({ subcontractorId: 'juan', schedule: { subcontractorPayType: 'FLAT_RATE', subcontractorId: 'ana' }, location: { client: { cleanerPayType: 'FLAT_RATE' } } })).toBe('PER_CLEAN')
+    expect(cleanerPayType({ subcontractorId: null, schedule: { subcontractorPayType: 'FLAT_RATE', subcontractorId: 'ana' }, location: { client: { cleanerPayType: 'FLAT_RATE' } } })).toBe('FLAT_RATE')
   })
 })

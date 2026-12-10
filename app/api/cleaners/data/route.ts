@@ -108,6 +108,7 @@ export async function GET(request: Request) {
               paymentCadenceOverride: true,
               cleanerInvoiceUnit: true,
               subcontractorPayType: true,
+              subcontractorId: true, // a substitute is paid per clean (isFlatSubstitute)
               defaultSubcontractorRate: true,
               clientPayType: true,
             },

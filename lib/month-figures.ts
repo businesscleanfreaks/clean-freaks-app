@@ -12,6 +12,7 @@
  * and add-ons count is lib/dashboard-period.ts (periodTotalsByClient).
  */
 
+import { isFlatSubstitute } from "./cleaner-pay"
 import { endOfMonth, format, startOfMonth, startOfDay } from "date-fns"
 import { prisma } from "./db"
 import { businessNow } from "./business-time"
@@ -97,6 +98,7 @@ export function toPeriodJobs(visits: readonly MonthVisit[]): PeriodJob[] {
     recurringAddOns: job.schedule?.recurringAddOnServices ?? [],
     recurringPerVisit: job.location.client.invoiceFrequency === "AFTER_EACH_CLEAN",
     jobAddOns: job.addOnServices,
+    substitute: isFlatSubstitute(job),
     date: job.date,
     serviceId: job.scheduleId ? serviceOf.get(job.scheduleId) : undefined,
   }))

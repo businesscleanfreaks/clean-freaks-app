@@ -36,7 +36,7 @@ export interface PayVisit {
   scheduleId: string | null
   locationId: string
   location: { client: { cleanerPayType: string | null } }
-  schedule?: { subcontractorPayType: string | null } | null
+  schedule?: { subcontractorPayType: string | null; subcontractorId: string | null } | null
   addOnServices?: Array<{ vendorId: string | null; subcontractorId: string | null; subcontractorRate: number }>
 }
 
@@ -49,9 +49,20 @@ export interface CleanerPay {
   payGroup(visitId: string): string | null
 }
 
-/** How the cleaner is paid for a visit: its schedule's arrangement, else the client's. */
-export const cleanerPayType = (visit: Pick<PayVisit, 'schedule' | 'location'>) =>
-  visit.schedule?.subcontractorPayType ?? visit.location.client.cleanerPayType ?? 'PER_CLEAN'
+type PayTypeVisit = Pick<PayVisit, 'subcontractorId' | 'schedule' | 'location'>
+
+/**
+ * A clean on a flat-paid service done by someone other than its usual cleaner.
+ * Josh's rule: the substitute is paid the rate set on that clean, and the usual
+ * cleaner's month is cut by their share (lib/pause-money-db.ts).
+ */
+export const isFlatSubstitute = (visit: PayTypeVisit) =>
+  (visit.schedule?.subcontractorPayType ?? visit.location.client.cleanerPayType) === 'FLAT_RATE' &&
+  !!visit.subcontractorId && !!visit.schedule?.subcontractorId && visit.subcontractorId !== visit.schedule.subcontractorId
+
+/** How the cleaner is paid for a visit: its schedule's arrangement, else the client's; a substitute per clean. */
+export const cleanerPayType = (visit: PayTypeVisit) =>
+  isFlatSubstitute(visit) ? 'PER_CLEAN' : visit.schedule?.subcontractorPayType ?? visit.location.client.cleanerPayType ?? 'PER_CLEAN'
 
 /** Add-ons on the visit that this cleaner did: not a vendor's, not another cleaner's. */
 export const ownAddOnTotal = (visit: Pick<PayVisit, 'subcontractorId' | 'addOnServices'>) =>
@@ -98,7 +109,7 @@ export async function cleanerPay(visits: readonly PayVisit[]): Promise<CleanerPa
     owed: visitIds => obligationsTotal(obligations(visitIds)),
     payGroup: visitId => {
       const v = byId.get(visitId)
-      return (v?.scheduleId && payGroupOf.get(v.scheduleId)) || null
+      return (v?.scheduleId && cleanerPayType(v) === 'FLAT_RATE' && payGroupOf.get(v.scheduleId)) || null
     },
   }
 }
