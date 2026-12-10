@@ -142,7 +142,7 @@ async function loadPeriodData(dates: PeriodDates) {
         schedule: {
           include: { recurringAddOnServices: true },
         },
-        addOnServices: true,
+        addOnServices: { where: { clientRate: { gt: 0 } } }, // $0 = cleaner-only extra, not billed
         invoiceLineItems: {
           include: {
             invoice: {

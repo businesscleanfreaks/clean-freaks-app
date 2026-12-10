@@ -22,7 +22,7 @@ export type CalendarJob = JobWithFullRelations & {
 
 export type OutcomeType = 'skipped' | 'no-access' | 're-clean'
 export type OutcomeAmountMode = 'normal' | 'partial' | 'none'
-export type QuickFixPanel = 'move' | 'cleaner' | 'client-rate' | 'cleaner-pay' | 'addon' | 'outcome' | 'schedule' | 'convert' | null
+export type QuickFixPanel = 'move' | 'cleaner' | 'client-rate' | 'cleaner-pay' | 'cleaner-extra' | 'addon' | 'outcome' | 'schedule' | 'convert' | null
 export type QuickFixScope = 'single' | 'future' | 'all'
 export type ScopeDialogAction = Exclude<QuickFixPanel, 'outcome' | 'schedule' | 'convert' | null>
 export type DesktopSection = 'actions' | 'details' | 'more'
@@ -1041,6 +1041,19 @@ export function useJobDetail({ job, open, onOpenChange, subcontractors }: UseJob
     setActiveQuickFixPanel('cleaner-pay')
   }
 
+  // Extra pay for this visit only (week 3 item 2): saved as an add-on with a $0
+  // client price, so the cleaner is paid on top and the client's price stays.
+  const handleQuickFixCleanerExtra = () => {
+    if (job.subcontractorPaid) return
+    setNewAddOn({ description: '', clientRate: '0', subcontractorRate: '' })
+    setActiveInlinePicker(null)
+    setIsSelectingCleaner(false)
+    setIsEditingRates(false)
+    setIsAddingAddOn(false)
+    setScopeDialogAction(null)
+    setActiveQuickFixPanel('cleaner-extra')
+  }
+
   const handleQuickFixAddOn = () => {
     if (hasFinalInvoice) return
     setNewAddOn({ description: '', clientRate: '', subcontractorRate: '' })
@@ -1394,7 +1407,7 @@ export function useJobDetail({ job, open, onOpenChange, subcontractors }: UseJob
       }
       const created = await response.json()
       setAddOns(prev => [...prev, created])
-      showUndoToast('Add-on service added', async () => {
+      showUndoToast(created.clientRate === 0 ? 'Extra pay added' : 'Add-on service added', async () => {
         try {
           const undoResponse = await fetch(`/api/add-on-services/${created.id}`, { method: 'DELETE' })
           if (!undoResponse.ok) {
@@ -1590,7 +1603,7 @@ export function useJobDetail({ job, open, onOpenChange, subcontractors }: UseJob
       closeQuickEdit()
       return
     }
-    if (canShowFutureScope && activeQuickFixPanel && activeQuickFixPanel !== 'outcome' && activeQuickFixPanel !== 'schedule' && activeQuickFixPanel !== 'convert') {
+    if (canShowFutureScope && activeQuickFixPanel && activeQuickFixPanel !== 'outcome' && activeQuickFixPanel !== 'schedule' && activeQuickFixPanel !== 'convert' && activeQuickFixPanel !== 'cleaner-extra') {
       setScopeChoice('single')
       setScopeDialogAction(activeQuickFixPanel)
       return
@@ -1599,7 +1612,7 @@ export function useJobDetail({ job, open, onOpenChange, subcontractors }: UseJob
     if (activeQuickFixPanel === 'cleaner') { await handleSaveCleanerSingle(); return }
     if (activeQuickFixPanel === 'client-rate') { await handleSaveClientRateSingle(); return }
     if (activeQuickFixPanel === 'cleaner-pay') { await handleSaveCleanerPaySingle(); return }
-    if (activeQuickFixPanel === 'addon') { await handleSaveAddOnSingle() }
+    if (activeQuickFixPanel === 'addon' || activeQuickFixPanel === 'cleaner-extra') { await handleSaveAddOnSingle() }
   }
 
   const handleConfirmScopeChoice = async () => {
@@ -1909,7 +1922,7 @@ export function useJobDetail({ job, open, onOpenChange, subcontractors }: UseJob
     handleSaveQuickMoveSingle, handleSaveQuickMoveFuture,
     handleOpenRateEditor,
     handleQuickFixMove, handleQuickFixCleaner, handleQuickFixClientRate,
-    handleQuickFixCleanerPay, handleQuickFixAddOn, handleQuickFixSchedule,
+    handleQuickFixCleanerPay, handleQuickFixCleanerExtra, handleQuickFixAddOn, handleQuickFixSchedule,
     handleQuickFixConvert, handleConfirmConvert,
     convertClientRate, setConvertClientRate,
     convertSubcontractorRate, setConvertSubcontractorRate,

@@ -52,6 +52,12 @@ export async function POST(request: Request) {
       )
     }
 
+    // Extra pay for the cleaner only (week 3 item 2): a one-time add-on with a
+    // $0 client price. It never goes on the client's invoice, so a sent invoice
+    // doesn't block it. A visit whose pay is already recorded does, or the
+    // extra would never be paid.
+    const cleanerOnly = !isRecurring && clientRate === 0
+
     // The clean's DRAFT invoice, if it has one. The add-on goes onto it.
     let draftInvoiceId: string | null = null
     let jobDate: Date | null = null
@@ -76,14 +82,19 @@ export async function POST(request: Request) {
         )
       }
 
-      const finalInvoice = hasFinalInvoice(job.invoiceLineItems)
-      if (finalInvoice) {
+      if (cleanerOnly && job.subcontractorPaid) {
+        return NextResponse.json(
+          { error: "This clean's cleaner pay is already paid, so extra pay can't be added to it" },
+          { status: 400 }
+        )
+      }
+      if (!cleanerOnly && hasFinalInvoice(job.invoiceLineItems)) {
         return NextResponse.json(
           { error: 'Cannot add add-on service: job has a sent or paid invoice' },
           { status: 400 }
         )
       }
-      draftInvoiceId = job.invoiceLineItems.find((li) => li.invoice.status === 'DRAFT')?.invoiceId ?? null
+      draftInvoiceId = cleanerOnly ? null : job.invoiceLineItems.find((li) => li.invoice.status === 'DRAFT')?.invoiceId ?? null
       jobDate = job.date
     }
 

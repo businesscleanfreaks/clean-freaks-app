@@ -60,8 +60,10 @@ export async function PUT(
       )
     }
 
+    // A cleaner-only extra ($0 to the client) is not on any invoice.
+    const cleanerOnly = addOnService.clientRate === 0 && (validationResult.data.clientRate ?? 0) === 0
     const finalInvoice = hasFinalInvoice(addOnService.job?.invoiceLineItems)
-    if (finalInvoice) {
+    if (finalInvoice && !cleanerOnly) {
       return NextResponse.json(
         { error: 'Cannot edit add-on service: job has a sent or paid invoice' },
         { status: 400 }
@@ -141,7 +143,7 @@ export async function DELETE(
     }
 
     const finalInvoice = hasFinalInvoice(addOnService.job?.invoiceLineItems)
-    if (finalInvoice) {
+    if (finalInvoice && addOnService.clientRate !== 0) {
       return NextResponse.json(
         { error: 'Cannot delete add-on service: job has a sent or paid invoice' },
         { status: 400 }

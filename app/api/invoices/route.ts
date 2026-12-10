@@ -79,7 +79,7 @@ export async function POST(request: Request) {
       },
       include: {
         location: true,
-        addOnServices: true,
+        addOnServices: { where: { clientRate: { gt: 0 } } }, // $0 = cleaner-only extra, not billed
         schedule: {
           include: {
             recurringAddOnServices: true,

@@ -156,7 +156,7 @@ function JobDetailDialogInner({ job, open, onOpenChange, subcontractors }: JobDe
     handleSaveQuickMoveSingle, handleSaveQuickMoveFuture,
     handleOpenRateEditor,
     handleQuickFixMove, handleQuickFixCleaner, handleQuickFixClientRate,
-    handleQuickFixCleanerPay, handleQuickFixAddOn, handleQuickFixSchedule,
+    handleQuickFixCleanerPay, handleQuickFixCleanerExtra, handleQuickFixAddOn, handleQuickFixSchedule,
     handleQuickFixConvert, handleConfirmConvert,
     convertClientRate, setConvertClientRate,
     convertSubcontractorRate, setConvertSubcontractorRate,
@@ -246,6 +246,13 @@ function JobDetailDialogInner({ job, open, onOpenChange, subcontractors }: JobDe
       icon: Coins,
       disabled: !canEditRates,
       onClick: handleQuickFixCleanerPay,
+    },
+    {
+      key: 'cleaner-extra',
+      label: 'Pay Cleaner Extra',
+      icon: Plus,
+      disabled: !job.subcontractor || job.subcontractorPaid || isSavingAddOn,
+      onClick: handleQuickFixCleanerExtra,
     },
   ]
 
@@ -586,6 +593,10 @@ function JobDetailDialogInner({ job, open, onOpenChange, subcontractors }: JobDe
         title: 'Change Cleaner Pay',
         description: 'Update what the cleaner should be paid for this clean.',
       },
+      'cleaner-extra': {
+        title: 'Pay Cleaner Extra',
+        description: 'Pay the cleaner more for this clean only. The client is not charged.',
+      },
       addon: {
         title: 'Add Add-on',
         description: 'Add an add-on to this clean.',
@@ -844,6 +855,48 @@ function JobDetailDialogInner({ job, open, onOpenChange, subcontractors }: JobDe
               isSavingRates || !draftSubcontractorRate,
               isSavingRates ? 'Saving…' : undefined,
               isSavingRates
+            )}
+          </div>
+        )}
+
+        {activeQuickFixPanel === 'cleaner-extra' && (
+          <div className="flex min-h-0 flex-1 flex-col">
+            <div className="min-h-0 flex-1 overflow-y-auto space-y-3 pr-1">
+              <div>
+                <Label className="mb-1 block text-[11px] text-stone-500">Extra pay</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  value={newAddOn.subcontractorRate}
+                  onChange={(e) => setNewAddOn({ ...newAddOn, subcontractorRate: e.target.value })}
+                  placeholder="0.00"
+                  className="text-sm"
+                />
+              </div>
+              <div>
+                <Label className="mb-1 block text-[11px] text-stone-500">Reason</Label>
+                <Input
+                  value={newAddOn.description}
+                  onChange={(e) => setNewAddOn({ ...newAddOn, description: e.target.value })}
+                  placeholder="e.g. First clean, extra time"
+                  className="text-sm"
+                />
+              </div>
+              <div className="rounded-[12px] bg-white px-3 py-3" style={{ border: '1px solid #D9E3E1' }}>
+                <p style={{ fontSize: '11px', fontWeight: 700, color: '#6B7280', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '6px' }}>
+                  Client Price Stays
+                </p>
+                <p style={{ fontSize: '15px', fontWeight: 600, color: '#111827' }}>
+                  {formatCurrency(job.clientRate ?? 0)}
+                </p>
+              </div>
+            </div>
+            {renderQuickFixFooter(
+              'Save Extra Pay',
+              handleQuickFixSave,
+              isSavingAddOn || !newAddOn.description.trim() || !(parseFloat(newAddOn.subcontractorRate) > 0),
+              isSavingAddOn ? 'Saving…' : undefined,
+              isSavingAddOn
             )}
           </div>
         )}
@@ -1351,7 +1404,11 @@ function JobDetailDialogInner({ job, open, onOpenChange, subcontractors }: JobDe
                   style={{ border: '1px solid #E7E7E1' }}
                 >
                   <span style={{ fontSize: '13px', fontWeight: 600, color: '#111827' }}>{addOn.description}</span>
-                  <span style={{ fontSize: '13px', color: '#111827' }}>{formatCurrency(addOn.clientRate)}</span>
+                  <span style={{ fontSize: '13px', color: '#111827' }}>
+                    {addOn.clientRate === 0 && addOn.subcontractorRate > 0
+                      ? `Cleaner +${formatCurrency(addOn.subcontractorRate)}`
+                      : formatCurrency(addOn.clientRate)}
+                  </span>
                 </div>
               ))}
             </div>
@@ -1645,6 +1702,7 @@ function JobDetailDialogInner({ job, open, onOpenChange, subcontractors }: JobDe
       cleaner: 'cleaner change',
       'client-rate': 'client price change',
       'cleaner-pay': 'cleaner pay change',
+      'cleaner-extra': 'extra pay',
       addon: 'add-on',
     }[scopeDialogAction]
 
