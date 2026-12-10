@@ -95,6 +95,7 @@ export function toPeriodJobs(visits: readonly MonthVisit[]): PeriodJob[] {
     clientPayType: job.schedule?.clientPayType ?? null,
     subcontractorPayType: job.schedule?.subcontractorPayType ?? null,
     recurringAddOns: job.schedule?.recurringAddOnServices ?? [],
+    recurringPerVisit: job.location.client.invoiceFrequency === "AFTER_EACH_CLEAN",
     jobAddOns: job.addOnServices,
     date: job.date,
     serviceId: job.scheduleId ? serviceOf.get(job.scheduleId) : undefined,

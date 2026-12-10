@@ -27,6 +27,8 @@ export interface InvoiceCandidate {
   existingInvoiceStatus?: string
   jobCount: number
   completedCount: number
+  /** One visit's day ("yyyy-MM-dd") for a client invoiced after each clean. */
+  period?: string
   hasEmail: boolean
   jobIds: string[]
 }

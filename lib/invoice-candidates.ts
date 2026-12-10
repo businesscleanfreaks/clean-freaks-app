@@ -8,7 +8,7 @@
  * on its own (clientCandidates), from its exceptions and the line items for
  * its billing type (flatRateLineItems, perCleanLineItems).
  */
-import { businessNow, hasHappened } from '@/lib/business-time'
+import { businessNow, businessTodayKey, hasHappened } from '@/lib/business-time'
 import { prisma } from "@/lib/db"
 import { startOfMonth, endOfMonth, format } from "date-fns"
 import { getBillingStartDate } from "@/lib/billing-settings"
@@ -98,6 +98,8 @@ export interface Candidate {
   completedCount: number
   hasEmail: boolean
   jobIds: string[]
+  /** One visit's day ("yyyy-MM-dd") for a client invoiced after each clean; else the review's month. */
+  period?: string
 }
 
 interface PeriodDates {
@@ -311,6 +313,8 @@ interface ClientPeriod {
   skippedJobs: JobWithRelations[]
   recurringJobs: JobWithRelations[]
   oneOffJobs: JobWithRelations[]
+  /** The client is invoiced after each clean (Client.invoiceFrequency), not monthly. */
+  perVisit: boolean
 }
 
 /** What needs a look before the client's invoice goes out. */
@@ -702,6 +706,29 @@ function perCleanLineItems(c: ClientPeriod): CandidateLineItem[] {
     })
   })
 
+  // Invoiced after each clean: a schedule's standing extras ride on every
+  // visit's invoice (Josh's Hyena invoices: "Laundry of Towels"), carrying the
+  // visit, so that invoice reserves them and no month is marked covered.
+  if (c.perVisit) {
+    uninvoicedJobs.forEach(job => {
+      if (!job.scheduleId || !job.schedule || job.schedule.clientPayType === 'FLAT_RATE') return
+      job.schedule.recurringAddOnServices.filter(addOn => addOn.isRecurring).forEach(addOn => {
+        lineItems.push({
+          description: addOn.description,
+          quantity: 1,
+          price: addOn.clientRate,
+          sourceType: 'RECURRING_ADD_ON',
+          sourceId: addOn.id,
+          jobId: job.id,
+          scheduleId: job.scheduleId!,
+          locationId: job.locationId,
+          locationName: job.location.name,
+        })
+      })
+    })
+    return lineItems
+  }
+
   // A per-clean schedule's recurring add-ons, once for the month, as a
   // flat-rate schedule's are. They were never billed here, while the
   // dashboard counted them as revenue and the cleaner was paid for them
@@ -803,9 +830,10 @@ function clientCandidates(data: PeriodData, dates: PeriodDates, clientId: string
   const recurringJobs = uninvoicedJobs.filter(j => j.scheduleId)
   const oneOffJobs = uninvoicedJobs.filter(j => !j.scheduleId)
 
+  const perVisit = client.invoiceFrequency === 'AFTER_EACH_CLEAN' && billingType !== 'FLAT_RATE'
   const period: ClientPeriod = {
     dates, jobs, clientWithSchedules, billingType, hasEmail, hasExistingActiveInvoice,
-    reservedScheduleMonths, coveredMonth, uninvoicedJobs, skippedJobs, recurringJobs, oneOffJobs,
+    reservedScheduleMonths, coveredMonth, uninvoicedJobs, skippedJobs, recurringJobs, oneOffJobs, perVisit,
   }
   const dedupedExceptions = clientExceptions(period)
 
@@ -995,6 +1023,37 @@ function clientCandidates(data: PeriodData, dates: PeriodDates, clientId: string
           completedCount: scheduleJobs.filter(j => hasHappened(j)).length,
           hasEmail,
           jobIds: scheduleJobs.map(job => job.id),
+        })
+      })
+    } else if (perVisit && !existingInvoiceId) {
+      // After each clean: one invoice per visit once its day has come, dated
+      // that day. shortcut: lines tied to no visit (supplies, a pause
+      // adjustment) ride on the latest visit's invoice; give them a month
+      // invoice of their own if an after-each-clean client ever has them.
+      const today = businessTodayKey()
+      const due = [...new Set(lineItems.flatMap(item => (item.jobId ? [item.jobId] : [])))]
+        .map(jobId => jobs.find(j => j.id === jobId))
+        .filter((visit): visit is JobWithRelations => !!visit && utcDateKey(visit.date) <= today)
+        .sort((a, b) => a.date.getTime() - b.date.getTime())
+      const loose = lineItems.filter(item => !item.jobId)
+      due.forEach((visit, i) => {
+        const visitLines = [...lineItems.filter(item => item.jobId === visit.id), ...(i === due.length - 1 ? loose : [])]
+        const visitExceptions = dedupedExceptions.filter(exception => exception.type === 'MISSING_EMAIL')
+        candidates.push({
+          candidateId: `${clientId}:visit:${visit.id}`,
+          clientId,
+          clientName: `${client.name} - ${formatUtcCalendarDate(visit.date)}`,
+          billingType,
+          status: visitExceptions.length > 0 ? 'NEEDS_ATTENTION' : 'READY',
+          scheduleSummary,
+          lineItems: visitLines,
+          exceptions: visitExceptions,
+          total: roundCurrency(visitLines.reduce((sum, item) => sum + item.price, 0)),
+          jobCount: 1,
+          completedCount: hasHappened(visit) ? 1 : 0,
+          hasEmail,
+          jobIds: [visit.id],
+          period: utcDateKey(visit.date),
         })
       })
     } else {

@@ -20,7 +20,8 @@ export async function ensureInvoiceId(inv: WorkspaceInvoice, period?: string): P
       // Lets the server gate on unapproved adjustments and fold approved ones
       // into the invoice, using DB amounts rather than anything sent from here.
       candidateId: inv.candidateId,
-      period,
+      // A visit's own day for a client invoiced after each clean, else the month.
+      period: inv.period ?? period,
       previewOnly: true,
       showPaymentOptions: true,
       lineItems: (inv.lineItems || []).map((li) => ({

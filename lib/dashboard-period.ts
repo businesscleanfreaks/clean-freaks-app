@@ -34,6 +34,8 @@ export interface PeriodJob {
   subcontractorPayType: string | null
   /** Recurring add-ons on the schedule, charged once for the month. */
   recurringAddOns: readonly { clientRate: number; subcontractorRate: number }[]
+  /** Invoiced after each clean: the recurring add-ons are charged on every visit instead. */
+  recurringPerVisit?: boolean
   /** Add-ons on this particular clean. */
   jobAddOns: readonly { clientRate: number; subcontractorRate: number }[]
   /** The service day. The latest clean's terms bill a flat month. */
@@ -119,9 +121,11 @@ export function periodTotalsByClient(jobs: readonly PeriodJob[]): Map<string, Pe
       : group.reduce((sum, j) => sum + j.subcontractorRate, 0)
 
     // A recurring add-on is a monthly arrangement, so it counts once for the
-    // month the schedule worked, not once per clean.
-    const recurringRevenue = last.recurringAddOns.reduce((sum, a) => sum + a.clientRate, 0)
-    const recurringCost = last.recurringAddOns.reduce((sum, a) => sum + a.subcontractorRate, 0)
+    // month the schedule worked, not once per clean, unless the client is
+    // invoiced after each clean: then it is on every visit's invoice.
+    const times = last.recurringPerVisit ? group.length : 1
+    const recurringRevenue = times * last.recurringAddOns.reduce((sum, a) => sum + a.clientRate, 0)
+    const recurringCost = times * last.recurringAddOns.reduce((sum, a) => sum + a.subcontractorRate, 0)
 
     const jobAddOnRevenue = group.reduce(
       (sum, j) => sum + j.jobAddOns.reduce((s, a) => s + a.clientRate, 0), 0)

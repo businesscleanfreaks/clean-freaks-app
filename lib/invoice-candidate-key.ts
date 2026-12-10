@@ -18,9 +18,13 @@
  * id strings are not (they change shape once an invoice exists).
  */
 
-/** `YYYY-MM|locationId,locationId` — periods and locations both sorted. */
+/**
+ * `YYYY-MM|locationId,locationId` — periods and locations both sorted. A
+ * client invoiced after each clean has one invoice per visit, so its period
+ * is the visit's day, `YYYY-MM-DD` (week 3).
+ */
 export function invoiceCandidateKey(period: string, locationIds: string[]): string | null {
-  if (!/^\d{4}-\d{2}$/.test(period)) return null
+  if (!/^\d{4}-\d{2}(-\d{2})?$/.test(period)) return null
   const unique = [...new Set(locationIds.filter(Boolean))].sort()
   if (unique.length === 0) return null
   return `${period}|${unique.join(",")}`
@@ -40,6 +44,11 @@ export function invoiceCandidateKey(period: string, locationIds: string[]): stri
  * some other zone: it is twelve hours from either edge of the day.
  */
 export function periodRange(period: string): { start: Date; end: Date } | null {
+  // One visit's day, for a client invoiced after each clean.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(period)) {
+    const day = new Date(`${period}T12:00:00.000Z`)
+    return Number.isNaN(day.getTime()) ? null : { start: day, end: day }
+  }
   if (!/^\d{4}-\d{2}$/.test(period)) return null
   const [y, m] = period.split("-").map(Number)
   if (m < 1 || m > 12) return null
