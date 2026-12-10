@@ -87,6 +87,8 @@ export async function PUT(
           clientRate: true,
           subcontractorRate: true,
           cancellationFee: true,
+          clientCredit: true,
+          usualCleanerCut: true,
           overrides: true,
           schedule: {
             select: {
@@ -151,6 +153,40 @@ export async function PUT(
       )
       if (blockedReason) {
         return { error: blockedReason, status: 400 as const }
+      }
+
+      // The skip credit and the cut off the usual cleaner's month (week 3
+      // item 3) change what a flat month bills and pays, so they lock like a
+      // price (item 11): not once the month's invoice is sent, nor once the
+      // cleaner's month is paid. Neither shows on the visit's own lines.
+      const newCredit = clientCredit === undefined ? undefined : (clientCredit && clientCredit > 0 ? clientCredit : null)
+      if (newCredit !== undefined && newCredit !== (currentJob.clientCredit ?? null)) {
+        const sent = await tx.invoice.findFirst({
+          where: {
+            clientId: currentJob.location.clientId,
+            status: { notIn: ['DRAFT', 'VOID'] },
+            billingPeriodStart: { lte: currentJob.date },
+            billingPeriodEnd: { gte: currentJob.date },
+          },
+          select: { id: true },
+        })
+        if (sent) {
+          return { error: "This clean's month is on a sent or paid invoice, so its credit can't change. Take it off the invoice first.", status: 400 as const }
+        }
+      }
+      if (usualCleanerCut !== undefined && (usualCleanerCut ?? null) !== (currentJob.usualCleanerCut ?? null) && currentJob.scheduleId) {
+        const d = currentJob.date
+        const paid = await tx.job.findFirst({
+          where: {
+            scheduleId: currentJob.scheduleId,
+            subcontractorPaid: true,
+            date: { gte: new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)), lt: new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)) },
+          },
+          select: { id: true },
+        })
+        if (paid) {
+          return { error: "The cleaner's month is already paid, so what comes off it can't change. Please void the payment first.", status: 400 as const }
+        }
       }
 
       // Handle excluded dates and conflict detection for recurring jobs being rescheduled
