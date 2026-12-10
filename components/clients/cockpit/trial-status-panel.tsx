@@ -65,6 +65,9 @@ export function TrialStatusPanel({
   const [extendOpen, setExtendOpen] = useState(false)
   const [newEnd, setNewEnd] = useState("")
   const [confirmEnd, setConfirmEnd] = useState(false)
+  const [convertOpen, setConvertOpen] = useState(false)
+  const [regularFrom, setRegularFrom] = useState("")
+  const [regularRate, setRegularRate] = useState("")
 
   // Trial cleans booked outside the trial schedule (The Beehive's last night,
   // Nov 1, is its own visit) are part of the trial too: the window runs to the
@@ -124,11 +127,31 @@ export function TrialStatusPanel({
     } catch { showError(`Failed to ${kind} trial`) } finally { setBusy(null) }
   }
 
-  const convert = () => {
-    const rate = proposedRate ? parseFloat(proposedRate.replace(/[^0-9.]/g, "")) : NaN
-    const data: Record<string, unknown> = { endDate: null }
-    if (!Number.isNaN(rate) && rate > 0) data.defaultClientRate = rate
-    putSchedule(data, "convert", "Converted to a recurring schedule")
+  // Regular service continues from the day after the trial (or today, if it
+  // has ended) without filling the gap or repricing the trial's cleans
+  // (app/api/schedules/[id]/convert-trial, week 3 item 12).
+  const openConvert = () => {
+    const today = isoToday()
+    const dayAfter = scheduleEnd ? addDaysIso(scheduleEnd, 1) : today
+    setRegularFrom(dayAfter > today ? dayAfter : today)
+    const proposed = proposedRate ? parseFloat(proposedRate.replace(/[^0-9.]/g, "")) : NaN
+    setRegularRate(String(!Number.isNaN(proposed) && proposed > 0 ? proposed : sched.defaultClientRate ?? ""))
+    setConvertOpen((v) => !v)
+  }
+  const convert = async () => {
+    setBusy("convert")
+    try {
+      const rate = parseFloat(regularRate)
+      const res = await fetch(`/api/schedules/${sched.id}/convert-trial`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ startDate: regularFrom, ...(!Number.isNaN(rate) && rate >= 0 ? { defaultClientRate: rate } : {}) }),
+      })
+      if (!res.ok) { await showApiError(res, "Failed to convert trial"); return }
+      showSuccess(`Regular service from ${fmt(new Date(`${regularFrom}T12:00:00`))}`)
+      setConvertOpen(false)
+      onDone()
+    } catch { showError("Failed to convert trial") } finally { setBusy(null) }
   }
 
   return (
@@ -151,7 +174,7 @@ export function TrialStatusPanel({
       </div>
 
       <div className="flex flex-wrap gap-2 border-t px-5 py-3" style={{ borderColor: "#F4F4F5", background: urgent ? "#FFFBEB" : "#FAFAFA" }}>
-        <button onClick={convert} disabled={busy !== null}
+        <button onClick={openConvert} disabled={busy !== null}
           className="rounded-md px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-60" style={{ background: "#2563EB" }}>
           {busy === "convert" ? "Converting…" : "Convert to recurring"}
         </button>
@@ -164,6 +187,27 @@ export function TrialStatusPanel({
           End service
         </button>
       </div>
+
+      {convertOpen && (
+        <div className="flex flex-wrap items-end gap-2 border-t border-zinc-100 px-5 py-3">
+          <div>
+            <label className="block text-[11px] font-semibold text-zinc-500">Regular service starts</label>
+            <input type="date" value={regularFrom} min={isoToday()} onChange={(e) => setRegularFrom(e.target.value)}
+              className="mt-1 rounded-md border border-zinc-200 px-2.5 py-1.5 text-[13px] outline-none focus:border-zinc-400" />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-zinc-500">Client price</label>
+            <input type="number" step="0.01" value={regularRate} onChange={(e) => setRegularRate(e.target.value)}
+              className="mt-1 w-28 rounded-md border border-zinc-200 px-2.5 py-1.5 text-[13px] outline-none focus:border-zinc-400" />
+          </div>
+          <button onClick={convert} disabled={busy !== null || !regularFrom}
+            className="rounded-md px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-60" style={{ background: "#2563EB" }}>
+            {busy === "convert" ? "Converting…" : "Convert"}
+          </button>
+          <button onClick={() => setConvertOpen(false)} className="px-2 py-1.5 text-[12px] font-semibold text-zinc-500">Cancel</button>
+          <p className="w-full text-[11px] text-zinc-400">The trial&apos;s cleans keep their price. Days between the trial and this date get no cleans.</p>
+        </div>
+      )}
 
       {extendOpen && (
         <div className="flex flex-wrap items-end gap-2 border-t border-zinc-100 px-5 py-3">
