@@ -87,28 +87,32 @@ describe("a flat month whose terms changed", () => {
       job({ id: "c", ...flat, scheduleId: "new", serviceId: "old", date: oct(21), clientRate: 2200, subcontractorRate: 1500 }),
       job({ id: "b", ...flat, scheduleId: "old", serviceId: "old", date: oct(14), clientRate: 2050, subcontractorRate: 1400 }),
     ]), "client-1")
-    expect(totals).toEqual({ revenue: 2200, cleanerCost: 1500, jobCount: 3 })
+    // The price is the new one for the month; the pay counts each clean at the
+    // rate it was done at, as the payment does (rule 13): (1400 + 1400 + 1500) / 3.
+    expect(totals).toEqual({ revenue: 2200, cleanerCost: 1433.33, jobCount: 3 })
   })
 
   it("keeps the usual pay when a substitute did the last clean", () => {
     const totals = totalsFor(periodTotalsByClient([
       job({ id: "a", ...flat, date: oct(7), clientRate: 3925, subcontractorRate: 2800 }),
       job({ id: "b", ...flat, date: oct(14), clientRate: 3925, subcontractorRate: 2800 }),
-      job({ id: "c", ...flat, date: oct(28), clientRate: 3925, subcontractorRate: 300 }),
+      job({ id: "c", ...flat, date: oct(28), clientRate: 3925, subcontractorRate: 300, substitute: true }),
     ]), "client-1")
-    expect(totals.cleanerCost).toBe(2800)
+    // The usual cleaner's month, plus the substitute's clean paid on its own
+    // (the usual cleaner's cut comes off with the break money).
+    expect(totals.cleanerCost).toBe(3100)
   })
 
   it("does not depend on the order the cleans arrive in", () => {
     const cleans = [
-      job({ id: "a", ...flat, date: oct(1), clientRate: 3925, subcontractorRate: 300 }),
+      job({ id: "a", ...flat, date: oct(1), clientRate: 3925, subcontractorRate: 300, substitute: true }),
       job({ id: "b", ...flat, date: oct(8), clientRate: 3925, subcontractorRate: 2800 }),
       job({ id: "c", ...flat, date: oct(15), clientRate: 3925, subcontractorRate: 2800 }),
     ]
     const forward = totalsFor(periodTotalsByClient(cleans), "client-1")
     const backward = totalsFor(periodTotalsByClient([...cleans].reverse()), "client-1")
     expect(forward).toEqual(backward)
-    expect(forward.cleanerCost).toBe(2800)
+    expect(forward.cleanerCost).toBe(3100)
   })
 
   it("keeps separate services at one client separate", () => {

@@ -20,6 +20,8 @@
  * Pure: no Prisma, no clock.
  */
 
+import { flatMonthPay } from "./payment-obligations"
+
 /** A completed job in the period, with the rates it was actually done at. */
 export interface PeriodJob {
   id: string
@@ -118,10 +120,14 @@ export function periodTotalsByClient(jobs: readonly PeriodJob[]): Map<string, Pe
       ? usualRate(interval.map(j => j.clientRate))
       : group.reduce((sum, j) => sum + j.clientRate, 0)
 
-    // A substitute's cleans are paid per clean; the usual cleaner's cut for
+    // A flat month's cleaner pay is what the payment records: the payment's
+    // own rule (flatMonthPay, Josh's rule 13: after a change each clean counts
+    // at the rate it was done at), over the whole service's month. The new
+    // PRICE billing the whole month (above) is the client side only. A
+    // substitute's cleans are paid per clean; the usual cleaner's cut for
     // them comes off with the break money (lib/pause-money-db.ts).
     const cleanerCost = last.subcontractorPayType === "FLAT_RATE"
-      ? usualRate(interval.filter(j => !j.substitute).map(j => j.subcontractorRate)) +
+      ? flatMonthPay(group.filter(j => !j.substitute).map(j => ({ subcontractorRate: j.subcontractorRate, status: "COMPLETED" }))) +
         group.filter(j => j.substitute).reduce((sum, j) => sum + j.subcontractorRate, 0)
       : group.reduce((sum, j) => sum + j.subcontractorRate, 0)
 
