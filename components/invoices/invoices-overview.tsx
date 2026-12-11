@@ -681,6 +681,7 @@ export function InvoicesOverview() {
                       onMarkExternallyBilled: () => setExternallyBilled(row, true),
                       onUndoExternallyBilled: () => setExternallyBilled(row, false),
                       onMarkBilledPortal: () => markBilledPortal(row),
+                      onReview: () => openRow(row),
                     })}
                   />
                 </div>

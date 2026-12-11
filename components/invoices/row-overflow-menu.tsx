@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { ChevronDown } from "lucide-react"
 import type { LedgerRow } from "@/lib/invoice-ledger"
+import { isPendingRow } from "@/lib/ledger-candidates"
 
 export interface OverflowItem {
   label: string
@@ -85,6 +86,7 @@ export function buildRowMenu(
     onMarkExternallyBilled: () => void
     onUndoExternallyBilled: () => void
     onMarkBilledPortal: () => void
+    onReview: () => void
   },
 ): OverflowItem[] {
   const history: OverflowItem = {
@@ -111,6 +113,18 @@ export function buildRowMenu(
         label: "Not billed outside the app",
         sub: "Marked by mistake, puts it back in the send queue",
         onSelect: actions.onUndoExternallyBilled,
+      },
+      history,
+    ]
+  }
+  // A row with no saved invoice yet has nothing to mark as billed. "Save
+  // draft" or "Open PDF" in review saves it, and then both options appear.
+  if (row.ledgerStatus === "To send" && isPendingRow(row)) {
+    return [
+      {
+        label: "Save it in review first",
+        sub: "Save the draft or open its PDF there, then you can mark it billed here",
+        onSelect: actions.onReview,
       },
       history,
     ]
